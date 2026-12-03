@@ -1,0 +1,149 @@
+name: Repositories
+
+# The whole Repositories pipeline:
+#
+#   Push to main           test, benchmarks
+#   Pull request           test (benchmarks are skipped)
+#   Run workflow on main   test, benchmarks
+#
+# Publishing to NuGet lives in repositories-publish-nuget.yml and is driven by a
+# `repositories-v*` release tag, not by this workflow.
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - main
+    paths:
+      - Repositories/**
+      - .github/workflows/repositories.yml
+  pull_request:
+    paths:
+      - Repositories/**
+      - .github/workflows/repositories.yml
+
+permissions:
+  contents: read
+
+concurrency:
+  group: repositories-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  DOTNET_CLI_TELEMETRY_OPTOUT: "1"
+  DOTNET_NOLOGO: "true"
+
+defaults:
+  run:
+    working-directory: Repositories
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: write
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Setup .NET
+        uses: actions/setup-dotnet@v6
+        with:
+          global-json-file: Repositories/global.json
+
+      - name: Restore
+        run: dotnet restore Repositories.slnx
+
+      - name: Build
+        run: dotnet build Repositories.slnx --no-restore -c Release -p:ContinuousIntegrationBuild=true /nodeReuse:false
+
+      - name: Test
+        run: >
+          dotnet test Repositories.slnx --no-build -c Release
+          --nologo --verbosity minimal -p:ContinuousIntegrationBuild=true
+          --collect:"XPlat Code Coverage" --results-directory ./coverage
+
+      - name: Generate coverage report
+        uses: danielpalme/ReportGenerator-GitHub-Action@5
+        with:
+          reports: Repositories/coverage/**/coverage.cobertura.xml
+          targetdir: Repositories/coverage/report
+          reporttypes: Html;MarkdownSummaryGithub;Badges
+
+      - name: Add coverage summary to job summary
+        run: cat ./coverage/report/SummaryGithub.md >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload coverage report artifact
+        uses: actions/upload-artifact@v5
+        with:
+          name: repositories-coverage-report
+          path: Repositories/coverage/report/
+
+      # Every project's pipeline can push to main at the same time, and a rejected push here would
+      # fail `test`, so this rebases and retries.
+      - name: Commit updated coverage badges
+        if: github.ref == 'refs/heads/main'
+        run: |
+          mkdir -p badges
+          cp ./coverage/report/badge_linecoverage.svg badges/line_coverage.svg
+          cp ./coverage/report/badge_branchcoverage.svg badges/branch_coverage.svg
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add badges/*.svg
+          if git diff --cached --quiet; then
+            echo "Coverage badges unchanged, nothing to commit."
+            exit 0
+          fi
+          git commit -m "chore(Repositories): update coverage badges [skip ci]"
+          for attempt in 1 2 3 4 5; do
+            git pull --rebase --autostash origin main && git push && exit 0
+            sleep $((attempt * 5))
+          done
+          echo "Could not push coverage badges after 5 attempts." >&2
+          exit 1
+
+  # Benchmarks drive real MongoDB and PostgreSQL containers, so they only run once a commit is on
+  # main. Deliberately not a gate for anything: they track trends.
+  benchmarks:
+    needs: test
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Setup .NET
+        uses: actions/setup-dotnet@v6
+        with:
+          global-json-file: Repositories/global.json
+
+      - name: Run MongoDB benchmarks
+        run: dotnet run --project Mongo/Mongo.Benchmark/Mongo.Benchmark.csproj -c Release -- --filter "*"
+
+      - name: Run PostgreSQL benchmarks
+        run: dotnet run --project Postgres/Postgres.Benchmark/Postgres.Benchmark.csproj -c Release -- --filter "*"
+
+      - name: Run SQLite benchmarks
+        run: dotnet run --project Sqlite/Sqlite.Benchmark/Sqlite.Benchmark.csproj -c Release -- --filter "*"
+
+      - name: Publish benchmark report to job summary
+        run: |
+          {
+            echo "# Benchmark results"
+            echo
+            echo "Runner: ubuntu-latest, commit ${{ github.sha }}"
+            for assembly in Mongo.Benchmark Postgres.Benchmark Sqlite.Benchmark; do
+              report="BenchmarkDotNet.Artifacts/results/$assembly.RepositoryBenchmarks-report-github.md"
+              echo
+              echo "## $assembly"
+              echo
+              if [[ -f "$report" ]]; then
+                cat "$report"
+              else
+                echo "_No report found at $report_"
+              fi
+            done
+          } >> "$GITHUB_STEP_SUMMARY"

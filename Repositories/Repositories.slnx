@@ -1,0 +1,20 @@
+<Solution>
+  <Folder Name="/Mongo/">
+    <Project Path="Mongo/Mongo/Mongo.csproj" />
+    <Project Path="Mongo/Mongo.Benchmark/Mongo.Benchmark.csproj" />
+    <Project Path="Mongo/Mongo.Console/Mongo.Console.csproj" />
+    <Project Path="Mongo/Mongo.Tests/Mongo.Tests.csproj" />
+  </Folder>
+  <Folder Name="/Postgres/">
+    <Project Path="Postgres/Postgres/Postgres.csproj" />
+    <Project Path="Postgres/Postgres.Benchmark/Postgres.Benchmark.csproj" />
+    <Project Path="Postgres/Postgres.Console/Postgres.Console.csproj" />
+    <Project Path="Postgres/Postgres.Tests/Postgres.Tests.csproj" />
+  </Folder>
+  <Folder Name="/Sqlite/">
+    <Project Path="Sqlite/Sqlite/Sqlite.csproj" />
+    <Project Path="Sqlite/Sqlite.Benchmark/Sqlite.Benchmark.csproj" />
+    <Project Path="Sqlite/Sqlite.Console/Sqlite.Console.csproj" />
+    <Project Path="Sqlite/Sqlite.Tests/Sqlite.Tests.csproj" />
+  </Folder>
+</Solution>
