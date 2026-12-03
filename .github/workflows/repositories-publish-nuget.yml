@@ -1,8 +1,9 @@
 name: Repositories - publish NuGet
 
 # Workshop holds several projects, so a GitHub release alone does not say what to publish.
-# This workflow only acts on releases tagged `repositories-v<version>`, for example
-# `repositories-v1.2.3` or `repositories-v1.2.3-beta.1`. Releases for the apps are ignored.
+# This workflow only acts on releases tagged `Repositories-v<version>`, for example
+# `Repositories-v1.2.3` or `Repositories-v1.2.3-beta.1`, matching the `RetroBoard-v*` and
+# `PlanningPoker-v*` tags the apps already use. Releases for the apps are ignored.
 on:
   release:
     types: [published]
@@ -23,7 +24,7 @@ defaults:
 jobs:
   publish:
     name: Test, pack, and publish
-    if: startsWith(github.event.release.tag_name, 'repositories-v')
+    if: startsWith(github.event.release.tag_name, 'Repositories-v')
     runs-on: ubuntu-latest
     timeout-minutes: 20
     environment: release
@@ -48,9 +49,10 @@ jobs:
         env:
           RELEASE_TAG: ${{ github.event.release.tag_name }}
         run: |
-          version="${RELEASE_TAG#repositories-v}"
+          # startsWith() above is case-insensitive, so accept either casing here too.
+          version="${RELEASE_TAG#[Rr]epositories-v}"
           if [[ ! "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z]+([.-][0-9A-Za-z]+)*)?$ ]]; then
-            echo "::error::Release tag '$RELEASE_TAG' is not a supported NuGet version. Use repositories-v1.2.3 or repositories-v1.2.3-beta.1."
+            echo "::error::Release tag '$RELEASE_TAG' is not a supported NuGet version. Use Repositories-v1.2.3 or Repositories-v1.2.3-beta.1."
             exit 1
           fi
           echo "value=$version" >> "$GITHUB_OUTPUT"
