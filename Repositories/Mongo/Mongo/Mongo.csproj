@@ -1,0 +1,35 @@
+﻿<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <AssemblyName>Devspace.Repositories.MongoDB</AssemblyName>
+    <RootNamespace>Mongo</RootNamespace>
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <OutputType>Library</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>annotations</Nullable>
+    <PackageId>Devspace.Repositories.MongoDB</PackageId>
+    <Authors>Devspace</Authors>
+    <Company>Devspace</Company>
+    <Description>Generic MongoDB repository with filtering, paging, soft deletion, and index management.</Description>
+    <Copyright>@2026 - Devspace</Copyright>
+    <PackageTags>mongodb;repository;database;nosql</PackageTags>
+    <PackageProjectUrl>https://github.com/GVLTodorov/Workshop</PackageProjectUrl>
+    <RepositoryUrl>https://github.com/GVLTodorov/Workshop.git</RepositoryUrl>
+    <RepositoryType>git</RepositoryType>
+    <PublishRepositoryUrl>true</PublishRepositoryUrl>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+    <IsPackable>true</IsPackable>
+    <IncludeSymbols>true</IncludeSymbols>
+    <SymbolPackageFormat>snupkg</SymbolPackageFormat>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="MongoDB.Bson" Version="3.10.0" />
+    <PackageReference Include="MongoDB.Driver" Version="3.10.0" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <None Include="README.md" Pack="true" PackagePath="\" />
+  </ItemGroup>
+
+</Project>

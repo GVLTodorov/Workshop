@@ -1,0 +1,37 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <AssemblyName>Devspace.Repositories.SQLite</AssemblyName>
+    <RootNamespace>Sqlite</RootNamespace>
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <OutputType>Library</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <PackageId>Devspace.Repositories.SQLite</PackageId>
+    <Authors>Devspace</Authors>
+    <Company>Devspace</Company>
+    <Description>Generic SQLite repository using Microsoft.Data.Sqlite/ADO.NET with filtering, paging, soft deletion, and index management.</Description>
+    <Copyright>@2026 - Devspace</Copyright>
+    <PackageTags>sqlite;repository;database;ado-net;embedded</PackageTags>
+    <PackageProjectUrl>https://github.com/GVLTodorov/Workshop</PackageProjectUrl>
+    <RepositoryUrl>https://github.com/GVLTodorov/Workshop.git</RepositoryUrl>
+    <RepositoryType>git</RepositoryType>
+    <PublishRepositoryUrl>true</PublishRepositoryUrl>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+    <IsPackable>true</IsPackable>
+    <IncludeSymbols>true</IncludeSymbols>
+    <SymbolPackageFormat>snupkg</SymbolPackageFormat>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Data.Sqlite.Core" Version="10.0.10" />
+    <PackageReference Include="SQLitePCLRaw.lib.e_sqlite3" Version="3.53.3" />
+    <PackageReference Include="SQLitePCLRaw.provider.e_sqlite3" Version="2.1.11" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <None Include="..\README.md" Pack="true" PackagePath="\" />
+  </ItemGroup>
+
+</Project>
