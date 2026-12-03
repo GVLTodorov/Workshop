@@ -1,21 +1,33 @@
 name: Repositories - publish NuGet
 
-# Workshop holds several projects, so a GitHub release alone does not say what to publish.
-# This workflow only acts on releases tagged `Repositories-v<version>`, for example
-# `Repositories-v1.2.3` or `Repositories-v1.2.3-beta.1`, matching the `RetroBoard-v*` and
-# `PlanningPoker-v*` tags the apps already use. Releases for the apps are ignored.
+# Publishes the three Devspace.Repositories packages on every push to main that touches
+# Repositories/. There is no release or tag to create by hand.
+#
+# IMPORTANT: this file's name is part of the nuget.org trusted publishing policy
+# (GVLTodorov / Workshop / repositories-publish-nuget.yml / release). Renaming it breaks
+# publishing until the policy is updated to match.
+#
+# Versioning: NuGet versions can never be reused, so the patch number comes from this
+# workflow's run number, which only ever increases. Bump VERSION_BASE below for a new
+# major or minor; the patch keeps counting up from wherever it is.
 on:
-  release:
-    types: [published]
+  workflow_dispatch:
+  push:
+    branches:
+      - main
+    paths:
+      - Repositories/**
+      - .github/workflows/repositories-publish-nuget.yml
 
 concurrency:
-  group: repositories-nuget-${{ github.event.release.tag_name }}
+  group: repositories-nuget
   cancel-in-progress: false
 
 env:
   DOTNET_CLI_TELEMETRY_OPTOUT: "1"
   DOTNET_NOLOGO: "true"
   PACKAGE_OUTPUT: artifacts/nuget
+  VERSION_BASE: "0.2"
 
 defaults:
   run:
@@ -24,38 +36,34 @@ defaults:
 jobs:
   publish:
     name: Test, pack, and publish
-    if: startsWith(github.event.release.tag_name, 'Repositories-v')
     runs-on: ubuntu-latest
     timeout-minutes: 20
     environment: release
     permissions:
-      contents: read
+      contents: write
       id-token: write
 
     steps:
-      - name: Check out the released source
+      - name: Check out source
         uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
         with:
-          ref: ${{ github.event.release.tag_name }}
-          persist-credentials: false
+          persist-credentials: true
 
       - name: Set up .NET
         uses: actions/setup-dotnet@c2fa09f4bde5ebb9d1777cf28262a3eb3db3ced7 # v5.2.0
         with:
           global-json-file: Repositories/global.json
 
-      - name: Validate release version
+      - name: Resolve version
         id: version
-        env:
-          RELEASE_TAG: ${{ github.event.release.tag_name }}
         run: |
-          # startsWith() above is case-insensitive, so accept either casing here too.
-          version="${RELEASE_TAG#[Rr]epositories-v}"
-          if [[ ! "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z]+([.-][0-9A-Za-z]+)*)?$ ]]; then
-            echo "::error::Release tag '$RELEASE_TAG' is not a supported NuGet version. Use Repositories-v1.2.3 or Repositories-v1.2.3-beta.1."
+          version="${VERSION_BASE}.${{ github.run_number }}"
+          if [[ ! "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::Computed version '$version' is not a valid NuGet version. Check VERSION_BASE."
             exit 1
           fi
           echo "value=$version" >> "$GITHUB_OUTPUT"
+          echo "Publishing version $version" >> "$GITHUB_STEP_SUMMARY"
 
       - name: Restore
         run: dotnet restore Repositories.slnx
@@ -125,3 +133,18 @@ jobs:
               --source "https://api.nuget.org/v3/index.json" \
               --skip-duplicate
           done
+
+      # Records which commit produced which version, keeping the Repositories-v* tag
+      # convention the apps already use.
+      - name: Tag the published version
+        run: |
+          tag="Repositories-v${{ steps.version.outputs.value }}"
+          # A re-run reuses the run number, so the tag may already be there.
+          if git ls-remote --exit-code --tags origin "refs/tags/$tag" >/dev/null 2>&1; then
+            echo "Tag $tag already exists, nothing to do."
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git tag -a "$tag" -m "Devspace.Repositories $tag"
+          git push origin "$tag"

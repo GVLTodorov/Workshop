@@ -30,6 +30,8 @@ This solution provides three strongly typed libraries with intentionally similar
 - [Production guidance](#production-guidance)
 - [Known limitations](#known-limitations)
 - [Build commands](#build-commands)
+- [Releasing](#releasing)
+- [License](#license)
 
 ## Projects
 
@@ -943,5 +945,28 @@ dotnet list Repositories.slnx package --vulnerable --include-transitive
 3. Run the full solution build and test suite.
 4. Collect coverage when changing the PostgreSQL or SQLite production assemblies.
 5. Update this README when APIs, dependencies, images, or operational requirements change.
+
+## Releasing
+
+Releases are automatic. Every push to `main` that touches `Repositories/` publishes all three
+packages to NuGet.org. There is no release or tag to create by hand.
+
+| Concern | How it works |
+|---|---|
+| Version | `VERSION_BASE` in the publish workflow, plus that workflow's run number, e.g. `0.2.7`. NuGet versions can never be reused, and a run number only ever increases, so each push gets a fresh one. |
+| New major or minor | Edit `VERSION_BASE` in `.github/workflows/repositories-publish-nuget.yml`. The patch keeps counting up from wherever it is. |
+| Authentication | NuGet.org trusted publishing (OIDC). No API key is stored. |
+| Traceability | A successful publish tags the commit `Repositories-v<version>`, matching the apps' tag convention. |
+| Safety | The full test suite runs before anything is packed, and `--skip-duplicate` makes a re-run harmless. |
+
+The workflow file name is part of the nuget.org trusted publishing policy, so renaming
+`repositories-publish-nuget.yml` stops publishing until the policy is updated to match.
+
+Because every merge publishes, treat `main` as releasable: land work through pull requests
+rather than pushing directly.
+
+## License
+
+MIT. See [LICENSE](LICENSE).
 
 Copyright 2026 Devspace.
