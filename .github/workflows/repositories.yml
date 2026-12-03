@@ -6,8 +6,8 @@ name: Repositories
 #   Pull request           test (benchmarks are skipped)
 #   Run workflow on main   test, benchmarks
 #
-# Publishing to NuGet lives in repositories-publish-nuget.yml and is driven by a
-# `repositories-v*` release tag, not by this workflow.
+# Publishing to NuGet lives in repositories-publish-nuget.yml, which runs on every push
+# to main that touches Repositories/ and takes its version from Repositories/.version.
 on:
   workflow_dispatch:
   push:
