@@ -53,6 +53,7 @@ Repositories/
 |   |-- Sqlite.Console/         SQLite embedded CRUD demonstration (no Docker)
 |   `-- Sqlite.Tests/           NUnit unit and provider-level tests
 |-- badges/                     Coverage badges committed by CI
+|-- .version                    Version the next publish will use
 |-- Directory.Build.props       Shared build settings for all twelve projects
 |-- global.json                 Pinned .NET SDK band
 |-- Repositories.slnx
@@ -953,11 +954,12 @@ packages to NuGet.org. There is no release or tag to create by hand.
 
 | Concern | How it works |
 |---|---|
-| Version | `VERSION_BASE` in the publish workflow, plus that workflow's run number, e.g. `0.2.7`. NuGet versions can never be reused, and a run number only ever increases, so each push gets a fresh one. |
-| New major or minor | Edit `VERSION_BASE` in `.github/workflows/repositories-publish-nuget.yml`. The patch keeps counting up from wherever it is. |
+| Version | [`Repositories/.version`](.version) holds the version the next publish will use. A run publishes exactly that, then commits the following patch back, so releases read `0.2.3`, `0.2.4`, `0.2.5` with no gaps. |
+| Choosing a version | Edit `Repositories/.version` and push, e.g. to `1.0.0`. That file is the source of truth, not the tags and not nuget.org. |
+| No publish loop | The write-back commit carries `[skip ci]`, so it does not trigger the workflow again. Without that, every publish would queue the next one. |
 | Authentication | NuGet.org trusted publishing (OIDC). No API key is stored. |
 | Traceability | A successful publish tags the commit `Repositories-v<version>`, matching the apps' tag convention. |
-| Safety | The full test suite runs before anything is packed, and `--skip-duplicate` makes a re-run harmless. |
+| Safety | The full test suite runs before anything is packed. A version already on nuget.org fails the run up front, rather than being silently skipped at push time. |
 
 The workflow file name is part of the nuget.org trusted publishing policy, so renaming
 `repositories-publish-nuget.yml` stops publishing until the policy is updated to match.
