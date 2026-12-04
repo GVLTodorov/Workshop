@@ -177,13 +177,13 @@ public class MongoRepositoryTests
     [Test]
     public async Task CountAsync_ThrowsArgumentNullException_WhenPredicateIsNull()
     {
-        Assert.ThrowsAsync<ArgumentNullException>(async () => await _repository.CountAsync(null!));
+        await Assert.ThrowsAsync<ArgumentNullException>(async () => await _repository.CountAsync(null!));
     }
 
     [Test]
     public async Task ExistsAsync_ThrowsArgumentNullException_WhenPredicateIsNull()
     {
-        Assert.ThrowsAsync<ArgumentNullException>(async () => await _repository.ExistsAsync(null!));
+        await Assert.ThrowsAsync<ArgumentNullException>(async () => await _repository.ExistsAsync(null!));
     }
 
     [Test]
@@ -191,7 +191,7 @@ public class MongoRepositoryTests
     {
         var emptyFields = new List<Expression<Func<TestEntityForRepository, object>>>();
         
-        Assert.ThrowsAsync<ArgumentException>(async () => 
+        await Assert.ThrowsAsync<ArgumentException>(async () => 
             await _repository.CreateIndexAsync(emptyFields));
     }
 
@@ -200,7 +200,7 @@ public class MongoRepositoryTests
     {
         var emptyFields = new List<Expression<Func<TestEntityForRepository, object>>>();
         
-        Assert.ThrowsAsync<ArgumentException>(async () => 
+        await Assert.ThrowsAsync<ArgumentException>(async () => 
             await _repository.RemoveIndexAsync(emptyFields));
     }
 
@@ -246,7 +246,7 @@ public class MongoRepositoryTests
     [Test]
     public async Task GetPagedListAsync_WithInvalidPageIndex_ThrowsArgumentOutOfRangeException()
     {
-        Assert.ThrowsAsync<ArgumentOutOfRangeException>(async () => 
+        await Assert.ThrowsAsync<ArgumentOutOfRangeException>(async () => 
             await _repository.GetPagedListAsync(0, 10));
     }
 }

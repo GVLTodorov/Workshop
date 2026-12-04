@@ -7,9 +7,13 @@ name: Repositories - publish NuGet
 # (GVLTodorov / Workshop / repositories-publish-nuget.yml / release). Renaming it breaks
 # publishing until the policy is updated to match.
 #
-# Versioning: NuGet versions can never be reused, so the patch number comes from this
-# workflow's run number, which only ever increases. Bump VERSION_BASE below for a new
-# major or minor; the patch keeps counting up from wherever it is.
+# Versioning: Repositories/.version holds the version the next publish will use. A run
+# publishes exactly what it reads there, then writes the following patch back. To cut a
+# specific version, edit that file and push -- the file is the source of truth, not the
+# tags and not nuget.org.
+#
+# The write-back commit carries [skip ci] so it does not trigger this workflow again.
+# Without it each publish would queue the next one and the loop would never stop.
 on:
   workflow_dispatch:
   push:
@@ -27,7 +31,9 @@ env:
   DOTNET_CLI_TELEMETRY_OPTOUT: "1"
   DOTNET_NOLOGO: "true"
   PACKAGE_OUTPUT: artifacts/nuget
-  VERSION_BASE: "0.2"
+  # Relative to Repositories/, which is this job's working directory.
+  VERSION_FILE: .version
+  PACKAGE_IDS: Devspace.Repositories.MongoDB Devspace.Repositories.PostgreSQL Devspace.Repositories.SQLite
 
 defaults:
   run:
@@ -54,16 +60,38 @@ jobs:
         with:
           global-json-file: Repositories/global.json
 
-      - name: Resolve version
+      - name: Read version
         id: version
         run: |
-          version="${VERSION_BASE}.${{ github.run_number }}"
-          if [[ ! "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
-            echo "::error::Computed version '$version' is not a valid NuGet version. Check VERSION_BASE."
+          set -euo pipefail
+
+          if [[ ! -f "$VERSION_FILE" ]]; then
+            echo "::error::Repositories/$VERSION_FILE is missing. It must hold the version to publish."
             exit 1
           fi
+
+          version="$(tr -d '[:space:]' < "$VERSION_FILE")"
+          if [[ ! "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::Repositories/$VERSION_FILE must hold one major.minor.patch version, found '$version'."
+            exit 1
+          fi
+
+          # A NuGet version can never be reused, and --skip-duplicate would quietly
+          # publish nothing rather than fail. Catch a stale or hand-edited file here
+          # instead. Advisory only: if nuget.org cannot be reached the run carries on.
+          for id in $PACKAGE_IDS; do
+            lower="$(echo "$id" | tr '[:upper:]' '[:lower:]')"
+            if curl -fsS --max-time 30 "https://api.nuget.org/v3-flatcontainer/$lower/index.json" 2>/dev/null |
+              jq -e --arg v "$version" '.versions | index($v)' >/dev/null 2>&1; then
+              echo "::error::$id $version is already on nuget.org. Raise the version in Repositories/$VERSION_FILE."
+              exit 1
+            fi
+          done
+
+          next="${version%.*}.$(( ${version##*.} + 1 ))"
           echo "value=$version" >> "$GITHUB_OUTPUT"
-          echo "Publishing version $version" >> "$GITHUB_STEP_SUMMARY"
+          echo "next=$next" >> "$GITHUB_OUTPUT"
+          echo "Publishing version $version, then recording $next" >> "$GITHUB_STEP_SUMMARY"
 
       - name: Restore
         run: dotnet restore Repositories.slnx
@@ -126,6 +154,7 @@ jobs:
           user: ${{ secrets.NUGET_USER }}
 
       - name: Publish packages to NuGet.org
+        id: push
         run: |
           for package in "$PACKAGE_OUTPUT"/*.nupkg; do
             dotnet nuget push "$package" \
@@ -134,12 +163,11 @@ jobs:
               --skip-duplicate
           done
 
-      # Records which commit produced which version, keeping the Repositories-v* tag
-      # convention the apps already use.
+      # Records which commit shipped what, matching the apps' tag convention.
       - name: Tag the published version
         run: |
+          set -euo pipefail
           tag="Repositories-v${{ steps.version.outputs.value }}"
-          # A re-run reuses the run number, so the tag may already be there.
           if git ls-remote --exit-code --tags origin "refs/tags/$tag" >/dev/null 2>&1; then
             echo "Tag $tag already exists, nothing to do."
             exit 0
@@ -148,3 +176,36 @@ jobs:
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git tag -a "$tag" -m "Devspace.Repositories $tag"
           git push origin "$tag"
+
+      # Runs whenever the packages actually went out, including when tagging then
+      # failed: the file, not the tag, decides the next version, so leaving it stale
+      # would make the next run try to republish what is already live.
+      - name: Record the next version
+        if: ${{ !cancelled() && steps.push.outcome == 'success' }}
+        run: |
+          set -euo pipefail
+          next="${{ steps.version.outputs.next }}"
+
+          printf '%s\n' "$next" > "$VERSION_FILE"
+          if git diff --quiet -- "$VERSION_FILE"; then
+            echo "Repositories/$VERSION_FILE already reads $next."
+            exit 0
+          fi
+
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add "$VERSION_FILE"
+          git commit -m "chore(Repositories): set next version to $next [skip ci]"
+
+          # Someone may have pushed to main while the packages were building.
+          for attempt in 1 2 3; do
+            if git push origin "HEAD:$GITHUB_REF_NAME"; then
+              echo "Recorded $next in Repositories/$VERSION_FILE."
+              exit 0
+            fi
+            echo "Push rejected, rebasing and retrying ($attempt/3)."
+            git pull --rebase origin "$GITHUB_REF_NAME"
+          done
+
+          echo "::error::Could not record $next in Repositories/$VERSION_FILE. Set it by hand before the next push, or that run will try to republish ${{ steps.version.outputs.value }}."
+          exit 1

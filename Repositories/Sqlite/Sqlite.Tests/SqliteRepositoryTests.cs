@@ -81,7 +81,7 @@ public sealed class SqliteRepositoryTests
     {
         await using var database = await TestDatabase.CreateAsync();
 
-        var exception = Assert.ThrowsAsync<ArgumentOutOfRangeException>(
+        var exception = await Assert.ThrowsAsync<ArgumentOutOfRangeException>(
             async () => await database.Repository.GetPagedListAsync(pageIndex, pageSize));
 
         Assert.That(exception!.ParamName, Is.EqualTo(expectedParameter));
