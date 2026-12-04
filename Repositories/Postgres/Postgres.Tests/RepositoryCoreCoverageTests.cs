@@ -446,7 +446,7 @@ public sealed class RepositoryCoreCoverageTests
         var sqlite = CreateCore(connection, "Sqlite");
         var postgres = CreateCore(connection, "PostgreSql");
 
-        var failure = Assert.ThrowsAsync<InvalidOperationException>(async () =>
+        var failure = await Assert.ThrowsAsync<InvalidOperationException>(async () =>
             await InvokeTask(sqlite, "ExecuteInTransactionAsync",
                 (Func<DbTransaction, Task>)(_ => throw new InvalidOperationException("rollback"))));
         Assert.That(failure!.Message, Is.EqualTo("rollback"));

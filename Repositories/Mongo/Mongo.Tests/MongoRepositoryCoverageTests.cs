@@ -371,7 +371,7 @@ public sealed class MongoRepositoryCoverageTests
                 It.IsAny<CancellationToken>()))
             .ThrowsAsync(new InvalidOperationException("write"));
 
-        Assert.ThrowsAsync<InvalidOperationException>(async () =>
+        await Assert.ThrowsAsync<InvalidOperationException>(async () =>
             await _repository.PullAsync(
                 new StringFieldDefinition<CoverageMongoEntity>("Tags"),
                 "remove"));
