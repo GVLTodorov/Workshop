@@ -1,0 +1,12 @@
+{
+  "profiles": {
+    "RetroBoard.Client": {
+      "commandName": "Project",
+      "launchBrowser": true,
+      "environmentVariables": {
+        "ASPNETCORE_ENVIRONMENT": "Development"
+      },
+      "applicationUrl": "https://localhost:10539;http://localhost:10540"
+    }
+  }
+}
