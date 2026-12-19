@@ -4,6 +4,9 @@
   "timezone": "Europe/Sofia",
   "semanticCommits": "enabled",
   "prHourlyLimit": 0,
+  "automerge": true,
+  "automergeType": "pr",
+  "platformAutomerge": false,
   "packageRules": [
     {
       "description": "Stay on .NET LTS releases (even majors: 10, 12, ...) and skip STS releases such as 11, for the images, the SDK in global.json and the packages shipped with .NET",
