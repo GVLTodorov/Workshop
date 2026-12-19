@@ -50,9 +50,16 @@ jobs:
       id-token: write
 
     steps:
+      # Check out the branch tip, not the commit that triggered the run. Runs queue
+      # behind each other (concurrency above), so a queued run's own commit can predate
+      # the previous run's version write-back: it would read the old version, find it
+      # not yet listed on nuget.org (indexing lags by minutes), and --skip-duplicate
+      # would turn the rejected push into a silent no-op. The tip always carries the
+      # latest .version and every change merged so far, so the run publishes those.
       - name: Check out source
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          ref: ${{ github.ref_name }}
           persist-credentials: true
 
       - name: Set up .NET
