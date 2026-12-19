@@ -1,0 +1,43 @@
+{
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "extends": ["config:recommended"],
+  "timezone": "Europe/Sofia",
+  "semanticCommits": "enabled",
+  "prHourlyLimit": 0,
+  "packageRules": [
+    {
+      "description": "Scope commits to the project folder, matching the repo's existing chore(PlanningPoker) style",
+      "matchFileNames": ["PlanningPoker/**"],
+      "semanticCommitScope": "PlanningPoker"
+    },
+    {
+      "matchFileNames": ["RetroBoard/**"],
+      "semanticCommitScope": "RetroBoard"
+    },
+    {
+      "matchFileNames": ["Repositories/**"],
+      "semanticCommitScope": "Repositories"
+    },
+    {
+      "description": "One PR per project for minor/patch updates, so only that project's CI workflow runs",
+      "matchFileNames": ["PlanningPoker/**"],
+      "matchUpdateTypes": ["minor", "patch", "digest"],
+      "groupName": "PlanningPoker dependencies"
+    },
+    {
+      "matchFileNames": ["RetroBoard/**"],
+      "matchUpdateTypes": ["minor", "patch", "digest"],
+      "groupName": "RetroBoard dependencies"
+    },
+    {
+      "matchFileNames": ["Repositories/**"],
+      "matchUpdateTypes": ["minor", "patch", "digest"],
+      "groupName": "Repositories dependencies"
+    },
+    {
+      "matchManagers": ["github-actions"],
+      "groupName": "GitHub Actions",
+      "semanticCommitType": "ci"
+    }
+  ]
+}
