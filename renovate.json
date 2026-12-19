@@ -20,6 +20,11 @@
       "allowedVersions": "/^\\d*[02468]\\./"
     },
     {
+      "description": "Npgsql's majors follow .NET's (10 for .NET 10), so keep it on the LTS-aligned even majors too",
+      "matchPackageNames": ["Npgsql", "Npgsql.*"],
+      "allowedVersions": "/^\\d*[02468]\\./"
+    },
+    {
       "description": "Scope commits to the project folder, matching the repo's existing chore(PlanningPoker) style",
       "matchFileNames": ["PlanningPoker/**"],
       "semanticCommitScope": "PlanningPoker"
