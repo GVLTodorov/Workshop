@@ -60,6 +60,13 @@
       "matchManagers": ["github-actions"],
       "groupName": "GitHub Actions",
       "semanticCommitType": "ci"
+    },
+    {
+      "description": "repositories-publish-nuget.yml only runs on push, so its PRs never get checks. Give it its own PR and merge it without waiting for any",
+      "matchManagers": ["github-actions"],
+      "matchFileNames": [".github/workflows/repositories-publish-nuget.yml"],
+      "groupName": "GitHub Actions (publish workflow)",
+      "ignoreTests": true
     }
   ]
 }
