@@ -6,6 +6,20 @@
   "prHourlyLimit": 0,
   "packageRules": [
     {
+      "description": "Stay on .NET LTS releases (even majors: 10, 12, ...) and skip STS releases such as 11, for the images, the SDK in global.json and the packages shipped with .NET",
+      "matchDatasources": ["docker"],
+      "matchPackageNames": ["mcr.microsoft.com/dotnet/**"],
+      "allowedVersions": "/^\\d*[02468]\\./"
+    },
+    {
+      "matchDatasources": ["dotnet-version"],
+      "allowedVersions": "/^\\d*[02468]\\./"
+    },
+    {
+      "extends": ["monorepo:dotnet"],
+      "allowedVersions": "/^\\d*[02468]\\./"
+    },
+    {
       "description": "Scope commits to the project folder, matching the repo's existing chore(PlanningPoker) style",
       "matchFileNames": ["PlanningPoker/**"],
       "semanticCommitScope": "PlanningPoker"
