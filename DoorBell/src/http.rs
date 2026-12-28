@@ -6,7 +6,7 @@ use std::time::{Duration, Instant};
 
 use axum::Router;
 use axum::extract::State;
-use axum::http::{StatusCode, header};
+use axum::http::{HeaderMap, StatusCode, header};
 use axum::response::{IntoResponse, Response};
 use axum::routing::get;
 use tokio::net::TcpListener;
@@ -75,10 +75,21 @@ async fn healthz(State(health): State<Arc<Health>>) -> Response {
     (status, [(header::CONTENT_TYPE, "application/json")], body).into_response()
 }
 
-async fn render_metrics(State(metrics): State<Arc<Metrics>>) -> Response {
-    const FORMAT: &str = "application/openmetrics-text; version=1.0.0; charset=utf-8";
+/// Prometheus asks for OpenMetrics by name. Browsers don't know that type and would download the page
+/// instead of showing it, so everyone else gets the same content as plain text.
+async fn render_metrics(State(metrics): State<Arc<Metrics>>, headers: HeaderMap) -> Response {
+    const OPENMETRICS: &str = "application/openmetrics-text";
+    let wants_openmetrics = headers
+        .get_all(header::ACCEPT)
+        .iter()
+        .any(|value| value.to_str().is_ok_and(|v| v.contains(OPENMETRICS)));
+    let format = if wants_openmetrics {
+        "application/openmetrics-text; version=1.0.0; charset=utf-8"
+    } else {
+        "text/plain; version=0.0.4; charset=utf-8"
+    };
     match metrics.render() {
-        Ok(body) => ([(header::CONTENT_TYPE, FORMAT)], body).into_response(),
+        Ok(body) => ([(header::CONTENT_TYPE, format)], body).into_response(),
         Err(error) => {
             error!(%error, "could not render metrics");
             StatusCode::INTERNAL_SERVER_ERROR.into_response()

@@ -12,8 +12,14 @@ use doorbell::http::{Health, serve};
 use doorbell::metrics::Metrics;
 
 async fn get(port: u16, path: &str) -> String {
+    get_accepting(port, path, "*/*").await
+}
+
+async fn get_accepting(port: u16, path: &str, accept: &str) -> String {
     let mut stream = TcpStream::connect(("127.0.0.1", port)).await.unwrap();
-    let request = format!("GET {path} HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n");
+    let request = format!(
+        "GET {path} HTTP/1.1\r\nHost: localhost\r\nAccept: {accept}\r\nConnection: close\r\n\r\n"
+    );
     stream.write_all(request.as_bytes()).await.unwrap();
     let mut response = String::new();
     stream.read_to_string(&mut response).await.unwrap();
@@ -61,6 +67,17 @@ async fn serves_health_and_metrics_until_shutdown() {
         r#"doorbell_device_present{mac="AA:BB:CC:DD:EE:FF",name="phone"} 1"#,
     ] {
         assert!(response.lines().any(|l| l == line), "missing: {line}");
+    }
+
+    let browser = "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8";
+    let prometheus =
+        "application/openmetrics-text;version=1.0.0;q=0.6,text/plain;version=0.0.4;q=0.5";
+    for (accept, content_type) in [
+        (browser, "content-type: text/plain;"),
+        (prometheus, "content-type: application/openmetrics-text;"),
+    ] {
+        let response = get_accepting(port, "/metrics", accept).await;
+        assert!(response.contains(content_type), "{accept}: {response}");
     }
 
     shutdown.cancel();

@@ -145,7 +145,7 @@ Presence history is not stored here. Prometheus keeps it, through the metrics be
 
 - `GET /healthz`: `200` with `{"status":"ok"}` while the polling loop is running. It must **not**
   fail because the router or Telegram is down, since restarting the container would not help.
-- `GET /metrics`: Prometheus format.
+- `GET /metrics`: Prometheus format, sent as plain text to browsers so that they show it.
 
 | Metric | Type | Meaning |
 | --- | --- | --- |
