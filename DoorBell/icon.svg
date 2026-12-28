@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="DoorBell icon">
+  <defs>
+    <linearGradient id="bg" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#f7d9a8"/>
+      <stop offset="45%" stop-color="#e08a3c"/>
+      <stop offset="100%" stop-color="#7a3512"/>
+    </linearGradient>
+  </defs>
+  <rect width="512" height="512" rx="104" fill="url(#bg)"/>
+  <g fill="#fffaf2" stroke="#6b2d0e" stroke-width="6" stroke-linejoin="round">
+    <circle cx="256" cy="362" r="32"/>
+    <path d="M256 120c-62 0-98 46-98 106v72l-30 42v18h256v-18l-30-42v-72c0-60-36-106-98-106z"/>
+    <circle cx="256" cy="116" r="20"/>
+  </g>
+  <g fill="none" stroke="#fffaf2" stroke-width="16" stroke-linecap="round">
+    <path d="M112 168c-16 28-20 60-12 92"/>
+    <path d="M400 168c16 28 20 60 12 92"/>
+  </g>
+</svg>

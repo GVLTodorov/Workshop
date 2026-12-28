@@ -1,0 +1,8 @@
+target/
+data/
+tests/
+.git/
+.vscode/
+*.env
+.env.example
+*.md

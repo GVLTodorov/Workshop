@@ -1,0 +1,20 @@
+# Build results
+target/
+
+# Local database
+data/
+*.db
+*.db-*
+
+# Local env overrides
+*.env
+
+# Rider / VS Code
+.idea/
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Logs
+*.log

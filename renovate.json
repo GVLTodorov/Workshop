@@ -41,6 +41,10 @@
       "semanticCommitScope": "Repositories"
     },
     {
+      "matchFileNames": ["DoorBell/**"],
+      "semanticCommitScope": "DoorBell"
+    },
+    {
       "description": "One PR per project for minor/patch updates, so only that project's CI workflow runs",
       "matchFileNames": ["PlanningPoker/**"],
       "matchUpdateTypes": ["minor", "patch", "digest"],
@@ -55,6 +59,11 @@
       "matchFileNames": ["Repositories/**"],
       "matchUpdateTypes": ["minor", "patch", "digest"],
       "groupName": "Repositories dependencies"
+    },
+    {
+      "matchFileNames": ["DoorBell/**"],
+      "matchUpdateTypes": ["minor", "patch", "digest"],
+      "groupName": "DoorBell dependencies"
     },
     {
       "matchManagers": ["github-actions"],

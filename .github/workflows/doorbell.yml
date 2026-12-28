@@ -1,0 +1,93 @@
+name: DoorBell
+
+# The whole DoorBell pipeline:
+#
+#   Push to main           test, release
+#   Pull request           test (publishes nothing)
+#   Run workflow on main   test, release
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - main
+    paths:
+      - DoorBell/**
+      - .github/workflows/doorbell.yml
+  pull_request:
+    paths:
+      - DoorBell/**
+      - .github/workflows/doorbell.yml
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    working-directory: DoorBell
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Install the toolchain from rust-toolchain.toml
+        run: rustup toolchain install
+
+      - name: Check formatting
+        run: cargo fmt --check
+
+      - name: Lint
+        run: cargo clippy --locked --all-targets -- -D warnings
+
+      - name: Test
+        run: cargo test --locked
+
+  release:
+    needs: test
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      packages: write
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      # See retroboard.yml for why tag_prefix and fetch_all_tags are needed.
+      - name: Bump version and push tag
+        id: tag_version
+        uses: mathieudutour/github-tag-action@v7.0.0
+        with:
+          github_token: ${{ secrets.GITHUB_TOKEN }}
+          default_bump: patch
+          tag_prefix: DoorBell-v
+          fetch_all_tags: true
+
+      - name: Log in to the Container registry
+        uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Extract metadata (tags, labels) for Docker
+        id: meta
+        uses: docker/metadata-action@v6
+        with:
+          images: ghcr.io/${{ github.repository }}/doorbell
+          tags: |
+            type=raw,value=${{ steps.tag_version.outputs.new_version }}
+            type=raw,value=latest,enable={{is_default_branch}}
+
+      - name: Build and push Docker image
+        uses: docker/build-push-action@v7
+        with:
+          context: DoorBell
+          push: true
+          build-args: VERSION=${{ steps.tag_version.outputs.new_version }}
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}

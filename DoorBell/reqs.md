@@ -10,7 +10,7 @@ It replaces [WatchYourLAN](https://github.com/aceberg/WatchYourLAN). DoorBell ne
 network itself, so it needs no host networking, no extra container privileges, and never puts the
 host's network card into promiscuous mode.
 
-**Status:** requirements only, nothing is built yet.
+**Status:** version 1 is built. See the [README](README.md#status).
 
 ## 1. Scope
 
@@ -44,7 +44,7 @@ host's network card into promiscuous mode.
 | HTTP client (Telegram) | `reqwest` with `rustls` |
 | SQLite | `rusqlite` with the `bundled` feature |
 | Logging | `tracing` |
-| RouterOS API | see [Section 10](#10-open-decisions) |
+| RouterOS API | own small client, with `tokio-rustls` for TLS (see [Section 10](#10-open-decisions)) |
 
 - Commit `Cargo.lock`, and pin the toolchain in `rust-toolchain.toml`.
 - No `unsafe` code in this project.
@@ -78,6 +78,10 @@ host's network card into promiscuous mode.
 
 First non-empty value of: DHCP lease comment, DHCP host name, ARP comment, `unknown`.
 
+A device with a static IP address can still have a lease that it does not use. The comment or host
+name of that lease is tried just before `unknown`, because it may be out of date. It gives only the
+name: such a lease does not make a device present.
+
 ### 3.4 Failed polls
 
 - A failed or partial poll is **never** treated as "no devices". It is logged and counted, the
@@ -92,6 +96,11 @@ The first successful poll saves every device as known and sends **one** summary 
 watching 34 devices"), not one alert per device. The database records that this has happened, so a
 restart does not repeat it.
 
+Devices that are offline but still have a DHCP lease are saved as known too. Otherwise each of them
+would send an alert when it next connects. The cost is that an unfamiliar device that already has a
+lease is not reported, so the lease list should be checked before the first run. On later polls, a
+lease alone means nothing: only present devices (see [Section 3.2](#32-sources)) can alert.
+
 ### 4.2 New device
 
 - A MAC address that is not in the database triggers one alert, then counts as known. It does not
@@ -100,6 +109,7 @@ restart does not repeat it.
 - If the MAC address is **randomised** (the locally administered bit is set), the message says so,
   because it may be a known phone using a new address.
 - When one poll finds more than 5 new devices, they are sent as a single combined message.
+  A combined message holds up to 20 devices, because Telegram limits the length of a message.
 
 ### 4.3 Delivery
 
@@ -109,6 +119,12 @@ restart does not repeat it.
 - Respects Telegram's `retry_after` when rate limited.
 - Device names come from the devices themselves, so they are **untrusted**: escape them for the
   Telegram parse mode and limit their length.
+
+### 4.4 Startup
+
+Every start sends one short message with the version, such as "DoorBell has started, version v1.2.3",
+whether or not the router can be reached. If Telegram is unavailable, it is sent on a later poll. The
+version is the release number from the pipeline, or `dev` for any other build.
 
 ## 5. Storage
 
@@ -211,7 +227,7 @@ request URL, so HTTP client errors need the URL removed before they are logged.
 - Stops cleanly on `SIGTERM`.
 - Works on a normal bridge network with all capabilities dropped. `/data` is the only writable
   path.
-- Includes an example `docker-compose.yml` with placeholder values.
+- Includes an example `docker-compose.yml` that reads its values from `.env`, which is never committed.
 - Target: under 30 MB of memory in normal use. This is a goal to measure, not a test.
 
 ### 8.5 Replacing WatchYourLAN
@@ -230,8 +246,9 @@ DoorBell missed nothing important.
 
 ## 10. Open Decisions
 
-1. **RouterOS API client:** use an existing crate if it is maintained and supports TLS and
-   timeouts; otherwise write a small client, since only login and `print` commands are needed.
+1. **RouterOS API client:** decided, a small client of our own ([routeros.rs](src/routeros.rs)).
+   Only login and `print` are needed, and `mikrotik-rs`, the main crate with TLS support, is
+   licensed under AGPL-3.0. It needs RouterOS 6.43 or newer.
 2. **Bridge host table** (`/interface/bridge/host`) as a third source: it could find some devices
    that have no lease or ARP entry, but it has no IP address or name. Compare it with the other two
    on the real router first.

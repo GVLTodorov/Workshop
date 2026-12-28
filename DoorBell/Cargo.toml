@@ -1,0 +1,38 @@
+[package]
+name = "doorbell"
+version = "0.0.0" # Releases are versioned by DoorBell-vX.Y.Z git tags.
+edition = "2024"
+rust-version = "1.89"
+publish = false
+description = "Sends a Telegram message when an unknown device joins the home network"
+
+[dependencies]
+axum = { version = "0.8.9", default-features = false, features = ["http1", "tokio"] }
+jiff = "1.1.1"
+prometheus-client = "0.26.0"
+reqwest = { version = "0.13.5", default-features = false, features = ["json", "rustls"] }
+rustls-platform-verifier = "0.7.1"
+rusqlite = { version = "0.44.0", features = ["bundled"] }
+serde_json = "1.0.157"
+thiserror = "2.0.27"
+tokio = { version = "1.55.1", features = ["io-util", "macros", "net", "rt", "signal", "time"] }
+tokio-rustls = "0.26.6"
+tokio-util = "0.7.20"
+tracing = "0.1.45"
+tracing-subscriber = { version = "0.3.24", default-features = false, features = ["fmt", "std"] }
+
+[dev-dependencies]
+rcgen = { version = "0.14.12", default-features = false, features = ["aws_lc_rs"] }
+tempfile = "3"
+
+[lints.rust]
+unsafe_code = "forbid"
+
+[lints.clippy]
+unwrap_used = "deny"
+expect_used = "deny"
+
+[profile.release]
+lto = true
+codegen-units = 1
+strip = true

@@ -1,0 +1,15 @@
+{
+  "version": "0.2.0",
+  "configurations": [
+    {
+      "name": "Launch DoorBell",
+      "type": "lldb",
+      "request": "launch",
+      "preLaunchTask": "build",
+      "program": "${workspaceFolder}/target/debug/doorbell",
+      "args": [],
+      "cwd": "${workspaceFolder}",
+      "envFile": "${workspaceFolder}/.env"
+    }
+  ]
+}

@@ -1,0 +1,31 @@
+# Reads the values from .env, which git ignores: copy .env.example. Every variable is described in
+# reqs.md, Section 7.
+services:
+  doorbell:
+    image: ghcr.io/gvltodorov/workshop/doorbell:latest
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: doorbell
+    restart: unless-stopped
+    # /metrics and /healthz have no authentication: keep this port on the LAN.
+    ports:
+      - 8142:8080
+    environment:
+      MIKROTIK_ADDRESS: ${MIKROTIK_ADDRESS:?set it in .env}
+      MIKROTIK_USER: ${MIKROTIK_USER:?set it in .env}
+      MIKROTIK_PASSWORD: ${MIKROTIK_PASSWORD:?set it in .env}
+      INTERFACES: ${INTERFACES:-bridge}
+      TELEGRAM_BOT_TOKEN: ${TELEGRAM_BOT_TOKEN:?set it in .env}
+      TELEGRAM_CHAT_ID: ${TELEGRAM_CHAT_ID:?set it in .env}
+      TZ: Europe/Sofia
+    volumes:
+      - doorbell-data:/data
+    read_only: true
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+
+volumes:
+  doorbell-data:
