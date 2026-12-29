@@ -30,7 +30,7 @@ pub fn new_device(alert: &Alert, time_zone: &TimeZone) -> String {
         ip(alert),
         code(&alert.mac),
         source(alert),
-        time(alert, time_zone),
+        time(alert.first_seen, time_zone),
     );
     if is_randomised(&alert.mac) {
         text.push_str(
@@ -55,7 +55,7 @@ pub fn new_devices(alerts: &[Alert], time_zone: &TimeZone) -> String {
             ip(alert),
             code(&alert.mac),
             source(alert),
-            time(alert, time_zone),
+            time(alert.first_seen, time_zone),
         ));
     }
     text
@@ -76,8 +76,9 @@ fn source(alert: &Alert) -> &'static str {
     }
 }
 
-fn time(alert: &Alert, time_zone: &TimeZone) -> String {
-    Timestamp::from_second(alert.first_seen)
+/// `seconds` since the Unix epoch, as a date and time.
+pub(crate) fn time(seconds: i64, time_zone: &TimeZone) -> String {
+    Timestamp::from_second(seconds)
         .unwrap_or(Timestamp::UNIX_EPOCH)
         .to_zoned_datetime(time_zone.clone())
         .strftime("%Y-%m-%d %H:%M %Z")
@@ -85,7 +86,7 @@ fn time(alert: &Alert, time_zone: &TimeZone) -> String {
 }
 
 /// True for a locally administered address. Phones use these to avoid being tracked.
-fn is_randomised(mac: &str) -> bool {
+pub(crate) fn is_randomised(mac: &str) -> bool {
     mac.get(..2)
         .and_then(|byte| u8::from_str_radix(byte, 16).ok())
         .is_some_and(|byte| byte & 0b10 != 0)
@@ -93,9 +94,14 @@ fn is_randomised(mac: &str) -> bool {
 
 /// Makes a value from the network safe to show. `<code>` also stops Telegram from turning a name
 /// such as `example.com` or `@someone` into a link.
-fn code(value: &str) -> String {
+pub(crate) fn code(value: &str) -> String {
+    format!("<code>{}</code>", escape(&shorten(&clean(value))))
+}
+
+/// For text between tags only: quotes stay as they are, so the result isn't safe in an attribute.
+pub(crate) fn escape(value: &str) -> String {
     let mut escaped = String::new();
-    for character in shorten(&clean(value)).chars() {
+    for character in value.chars() {
         match character {
             '&' => escaped.push_str("&amp;"),
             '<' => escaped.push_str("&lt;"),
@@ -103,7 +109,7 @@ fn code(value: &str) -> String {
             _ => escaped.push(character),
         }
     }
-    format!("<code>{escaped}</code>")
+    escaped
 }
 
 /// Replaces line breaks and characters that change the text direction, with which a name could

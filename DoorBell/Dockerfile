@@ -14,6 +14,7 @@ RUN mkdir src && echo 'fn main() {}' > src/main.rs && touch src/lib.rs \
 ARG VERSION=
 ENV DOORBELL_VERSION=$VERSION
 
+COPY icon.svg ./
 COPY migrations/ migrations/
 COPY src/ src/
 # Cargo compares timestamps, and the copied files can be older than the empty app built above.

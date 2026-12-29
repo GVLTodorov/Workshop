@@ -1,4 +1,4 @@
-//! `/healthz` and `/metrics` (reqs.md, Section 6).
+//! The status page, `/healthz`, and `/metrics` (reqs.md, Section 6).
 
 use std::io;
 use std::sync::{Arc, Mutex, PoisonError};
@@ -9,11 +9,14 @@ use axum::extract::State;
 use axum::http::{HeaderMap, StatusCode, header};
 use axum::response::{IntoResponse, Response};
 use axum::routing::get;
+use jiff::Timestamp;
 use tokio::net::TcpListener;
 use tokio_util::sync::CancellationToken;
 use tracing::error;
 
 use crate::metrics::Metrics;
+use crate::page;
+use crate::status::Status;
 
 /// Whether the polling loop is still running. A failed poll still counts as running.
 pub struct Health {
@@ -55,15 +58,56 @@ pub async fn serve(
     listener: TcpListener,
     metrics: Arc<Metrics>,
     health: Arc<Health>,
+    status: Arc<Status>,
     shutdown: CancellationToken,
 ) -> io::Result<()> {
+    let page = PageState {
+        metrics: metrics.clone(),
+        health: health.clone(),
+        status,
+    };
     let app = Router::new()
+        .route("/", get(status_page).with_state(page))
+        .route("/icon.svg", get(icon))
         .route("/healthz", get(healthz).with_state(health))
         .route("/metrics", get(render_metrics).with_state(metrics));
 
     axum::serve(listener, app)
         .with_graceful_shutdown(shutdown.cancelled_owned())
         .await
+}
+
+#[derive(Clone)]
+struct PageState {
+    metrics: Arc<Metrics>,
+    health: Arc<Health>,
+    status: Arc<Status>,
+}
+
+async fn status_page(State(state): State<PageState>) -> Response {
+    // Device names are escaped. This is a second barrier: no script can run, whatever a name has.
+    const POLICY: &str = "default-src 'none'; style-src 'unsafe-inline'; img-src 'self'; \
+                          base-uri 'none'; form-action 'none'";
+    let body = page::render(
+        &state.status,
+        &state.metrics,
+        state.health.is_alive(),
+        Timestamp::now().as_second(),
+    );
+    let headers = [
+        (header::CONTENT_TYPE, "text/html; charset=utf-8"),
+        (header::CONTENT_SECURITY_POLICY, POLICY),
+        (header::CACHE_CONTROL, "no-store"),
+    ];
+    (headers, body).into_response()
+}
+
+async fn icon() -> Response {
+    let headers = [
+        (header::CONTENT_TYPE, "image/svg+xml"),
+        (header::CACHE_CONTROL, "max-age=86400"),
+    ];
+    (headers, include_str!("../icon.svg")).into_response()
 }
 
 async fn healthz(State(health): State<Arc<Health>>) -> Response {

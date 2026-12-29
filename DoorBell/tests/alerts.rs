@@ -15,6 +15,7 @@ use doorbell::http::Health;
 use doorbell::message;
 use doorbell::metrics::Metrics;
 use doorbell::monitor::Monitor;
+use doorbell::status::Status;
 use doorbell::storage::Storage;
 use doorbell::telegram::{Client, TelegramError};
 
@@ -57,6 +58,7 @@ struct Home {
 
 struct Service {
     metrics: Arc<Metrics>,
+    status: Arc<Status>,
     shutdown: CancellationToken,
     polling: JoinHandle<()>,
 }
@@ -79,11 +81,14 @@ impl Home {
         let metrics = Arc::new(Metrics::new());
         let health = Arc::new(Health::new(Duration::ZERO, Duration::ZERO));
         let storage = Storage::open(&self.folder.path().join("doorbell.db")).unwrap();
-        let monitor = Monitor::new(&config, storage, metrics.clone(), health).unwrap();
+        let status = Arc::new(Status::new(config.poll_interval, config.time_zone.clone()));
+        let monitor =
+            Monitor::new(&config, storage, metrics.clone(), health, status.clone()).unwrap();
         let shutdown = CancellationToken::new();
         let polling = tokio::spawn(monitor.run(shutdown.clone()));
         Service {
             metrics,
+            status,
             shutdown,
             polling,
         }
@@ -270,6 +275,48 @@ async fn a_failed_poll_changes_nothing() {
     home.router.set_fault(Fault::None);
     until(|| home.alerts().len() == 2).await;
     assert_eq!(metrics.router_up.get(), 1);
+    service.stop().await;
+}
+
+#[tokio::test]
+async fn the_status_page_gets_the_latest_state() {
+    let home = Home::new().await;
+    let service = home.start_settled().await;
+    home.settle().await;
+    let healthy = service.status.latest().unwrap();
+    assert!(healthy.last_success.is_some());
+    assert_eq!(healthy.poll_error, None);
+    assert_eq!(healthy.telegram_error, None);
+    assert_eq!(healthy.devices.len(), 2);
+    assert_eq!(healthy.present.len(), 2);
+
+    // The laptop leaves, the phone arrives, and Telegram is down.
+    home.telegram.set_answer(Answer::Outage);
+    home.set_leases(vec![tv(), phone()]);
+    home.settle().await;
+    let latest = service.status.latest().unwrap();
+    assert!(latest.telegram_error.is_some());
+    assert_eq!(latest.devices.len(), 3);
+    assert_eq!(latest.present.len(), 2);
+    assert!(!latest.present.contains("00:00:00:00:00:02"));
+
+    // A failed poll keeps the devices and says why. Telegram's error goes once it works again.
+    home.router.tables.lock().unwrap().arp = vec![vec![
+        ("mac-address", "00:00:00:00:00:01"),
+        ("complete", "true"),
+    ]];
+    home.router.set_fault(Fault::RefuseArp);
+    home.telegram.set_answer(Answer::Accept);
+    home.settle().await;
+    let failed = service.status.latest().unwrap();
+    assert!(failed.poll_error.unwrap().contains("interrupted"));
+    assert_eq!(failed.telegram_error, None);
+    assert_eq!(failed.devices.len(), 3);
+    assert_eq!(failed.present, latest.present);
+
+    home.router.set_fault(Fault::None);
+    home.settle().await;
+    assert_eq!(service.status.latest().unwrap().poll_error, None);
     service.stop().await;
 }
 

@@ -38,6 +38,19 @@ pub struct Alert {
     pub first_seen: i64,
 }
 
+/// Any device in the database.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct KnownDevice {
+    pub mac: String,
+    pub name: String,
+    pub ip: Option<String>,
+    /// UTC, in seconds since the Unix epoch, like `last_seen`.
+    pub first_seen: i64,
+    pub last_seen: i64,
+    /// Known since the first run, so there was never an alert about it.
+    pub baseline: bool,
+}
+
 pub struct Storage {
     connection: Connection,
 }
@@ -157,6 +170,25 @@ impl Storage {
         Ok(())
     }
 
+    /// The most recently seen first.
+    pub fn devices(&self) -> Result<Vec<KnownDevice>, StorageError> {
+        let mut statement = self.connection.prepare(
+            "SELECT mac, name, ip, first_seen, last_seen, alert_state = 'baseline' FROM devices
+             ORDER BY last_seen DESC, name COLLATE NOCASE, mac",
+        )?;
+        let devices = statement.query_map([], |row| {
+            Ok(KnownDevice {
+                mac: row.get(0)?,
+                name: row.get(1)?,
+                ip: row.get(2)?,
+                first_seen: row.get(3)?,
+                last_seen: row.get(4)?,
+                baseline: row.get(5)?,
+            })
+        })?;
+        Ok(devices.collect::<Result<_, _>>()?)
+    }
+
     pub fn device_count(&self) -> Result<i64, StorageError> {
         self.count("SELECT count(*) FROM devices")
     }
@@ -272,6 +304,13 @@ mod tests {
         assert_eq!(storage.record_poll(&present(&[new]), 3).unwrap(), 0);
         assert_eq!(storage.pending_alert_count().unwrap(), 0);
         assert_eq!(storage.device_count().unwrap(), 2);
+
+        let devices = storage.devices().unwrap();
+        let summary: Vec<_> = devices
+            .iter()
+            .map(|d| (d.name.as_str(), d.first_seen, d.last_seen, d.baseline))
+            .collect();
+        assert_eq!(summary, [("phone", 2, 3, false), ("tv", 1, 2, true)]);
     }
 
     #[test]
