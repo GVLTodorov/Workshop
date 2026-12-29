@@ -20,10 +20,11 @@ host's network card into promiscuous mode.
 - Remember known devices in SQLite.
 - Send one Telegram alert per new device.
 - Expose Prometheus metrics and a health endpoint.
+- Show a read-only status page with the known devices.
 
 ### 1.2 Later, not in version 1
 
-- Web page to list, name, and approve devices.
+- Naming and approving devices on the web page.
 - Vendor name looked up from the MAC address.
 - Alert when a chosen device goes offline or comes back.
 - ARP scan for devices the router cannot see (see [Section 9](#9-known-limitations)).
@@ -40,7 +41,7 @@ host's network card into promiscuous mode.
 | Need | Candidate |
 | --- | --- |
 | Async runtime | `tokio` |
-| HTTP server (`/metrics`, `/healthz`) | `axum` |
+| HTTP server (status page, `/metrics`, `/healthz`) | `axum` |
 | HTTP client (Telegram) | `reqwest` with `rustls` |
 | SQLite | `rusqlite` with the `bundled` feature |
 | Logging | `tracing` |
@@ -143,6 +144,15 @@ Presence history is not stored here. Prometheus keeps it, through the metrics be
 
 ## 6. HTTP Endpoints
 
+- `GET /`: status page for people, read-only and without scripts. It shows:
+  - the most serious current problem, with its error: checking has stopped, the last check failed, or
+    Telegram messages are delayed
+  - how many devices are online and known, and how many alerts are waiting
+  - every known device, ordered by IP address, with its name, MAC address, last seen, and first seen.
+    It marks randomised MAC addresses, and devices that alerted in the last 24 hours.
+
+  After a failed poll it keeps showing the last known devices and says so. Device names are untrusted
+  here too (see [Section 4.3](#43-delivery)).
 - `GET /healthz`: `200` with `{"status":"ok"}` while the polling loop is running. It must **not**
   fail because the router or Telegram is down, since restarting the container would not help.
 - `GET /metrics`: Prometheus format, sent as plain text to browsers so that they show it.
@@ -159,7 +169,7 @@ Presence history is not stored here. Prometheus keeps it, through the metrics be
 | `doorbell_alert_failures_total` | counter | Failed Telegram requests |
 | `doorbell_device_present{mac,name}` | gauge | 1 for each device present now; absent devices have no series |
 
-Neither endpoint has authentication, so the port must stay on the LAN and not be routed through
+None of these has authentication, so the port must stay on the LAN and not be routed through
 Traefik.
 
 ## 7. Configuration
@@ -181,10 +191,10 @@ startup with a clear message.
 | `DHCP_SERVERS` | *(all)* | Comma-separated DHCP server names for leases |
 | `TELEGRAM_BOT_TOKEN` | *(required)* | Bot token |
 | `TELEGRAM_CHAT_ID` | *(required)* | Chat that receives the alerts |
-| `LISTEN_PORT` | `8080` | Port for `/metrics` and `/healthz` |
+| `LISTEN_PORT` | `8080` | Port for the status page, `/metrics`, and `/healthz` |
 | `DATABASE_PATH` | `/data/doorbell.db` | SQLite file |
 | `LOG_LEVEL` | `info` | `error`, `warn`, `info`, `debug` |
-| `TZ` | `UTC` | Time zone for times in messages |
+| `TZ` | `UTC` | Time zone for times in messages and on the status page |
 
 Passwords and tokens must never appear in logs or error messages. The Telegram token is part of the
 request URL, so HTTP client errors need the URL removed before they are logged.

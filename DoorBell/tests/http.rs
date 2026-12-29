@@ -3,6 +3,7 @@
 use std::sync::Arc;
 use std::time::Duration;
 
+use jiff::tz::TimeZone;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::{TcpListener, TcpStream};
 use tokio_util::sync::CancellationToken;
@@ -10,6 +11,7 @@ use tokio_util::sync::CancellationToken;
 use doorbell::healthcheck;
 use doorbell::http::{Health, serve};
 use doorbell::metrics::Metrics;
+use doorbell::status::Status;
 
 async fn get(port: u16, path: &str) -> String {
     get_accepting(port, path, "*/*").await
@@ -27,7 +29,7 @@ async fn get_accepting(port: u16, path: &str, accept: &str) -> String {
 }
 
 #[tokio::test]
-async fn serves_health_and_metrics_until_shutdown() {
+async fn serves_every_page_until_shutdown() {
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let port = listener.local_addr().unwrap().port();
     let metrics = Arc::new(Metrics::new());
@@ -36,7 +38,18 @@ async fn serves_health_and_metrics_until_shutdown() {
         Duration::from_secs(10),
     ));
     let shutdown = CancellationToken::new();
-    let server = tokio::spawn(serve(listener, metrics.clone(), health, shutdown.clone()));
+    let status = Arc::new(Status::new(Duration::from_secs(60), TimeZone::UTC));
+    let server = serve(listener, metrics.clone(), health, status, shutdown.clone());
+    let server = tokio::spawn(server);
+
+    let response = get(port, "/").await;
+    assert!(response.starts_with("HTTP/1.1 200"));
+    assert!(response.contains("content-type: text/html;"));
+    assert!(response.contains("content-security-policy: default-src 'none';"));
+    assert!(response.contains("Starting"));
+    let response = get(port, "/icon.svg").await;
+    assert!(response.contains("content-type: image/svg+xml"));
+    assert!(response.contains("<svg"));
 
     let response = get(port, "/healthz").await;
     assert!(response.starts_with("HTTP/1.1 200"));

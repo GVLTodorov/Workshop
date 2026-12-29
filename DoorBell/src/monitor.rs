@@ -17,6 +17,7 @@ use crate::message;
 use crate::metrics::Metrics;
 use crate::router::{Device, Router};
 use crate::routeros::RouterError;
+use crate::status::{Snapshot, Status};
 use crate::storage::{Storage, StorageError};
 use crate::telegram::{self, TelegramError};
 
@@ -54,6 +55,9 @@ pub struct Monitor {
     storage: Storage,
     metrics: Arc<Metrics>,
     health: Arc<Health>,
+    status: Arc<Status>,
+    /// Published to `status` at the end of every round.
+    snapshot: Snapshot,
 }
 
 impl Monitor {
@@ -62,6 +66,7 @@ impl Monitor {
         storage: Storage,
         metrics: Arc<Metrics>,
         health: Arc<Health>,
+        status: Arc<Status>,
     ) -> Result<Self, Box<dyn Error>> {
         Ok(Self {
             poll_interval: config.poll_interval,
@@ -73,6 +78,8 @@ impl Monitor {
             storage,
             metrics,
             health,
+            status,
+            snapshot: Snapshot::default(),
         })
     }
 
@@ -101,6 +108,9 @@ impl Monitor {
             self.metrics.router_up.set(0);
             self.metrics.poll_failures.inc();
             warn!(%error, "poll failed");
+            self.snapshot.poll_error = Some(error.to_string());
+        } else {
+            self.snapshot.poll_error = None;
         }
         // Also after a failed poll, because older alerts can be waiting.
         if let Err(error) = self.deliver().await {
@@ -109,6 +119,11 @@ impl Monitor {
         if let Err(error) = self.update_stored_counts() {
             warn!(%error, "could not count the devices");
         }
+        match self.storage.devices() {
+            Ok(devices) => self.snapshot.devices = devices,
+            Err(error) => warn!(%error, "could not list the devices"),
+        }
+        self.status.publish(self.snapshot.clone());
     }
 
     /// Reads the router and saves the result. Any error leaves the database and the device metrics
@@ -126,6 +141,8 @@ impl Monitor {
         self.metrics.router_up.set(1);
         self.metrics.last_success.set(now);
         self.record_present(&devices.present);
+        self.snapshot.last_success = Some(now);
+        self.snapshot.present = devices.present.into_iter().map(|d| d.mac).collect();
         Ok(())
     }
 
@@ -137,6 +154,8 @@ impl Monitor {
         {
             return Ok(());
         }
+        // Whatever failed before is tried again now, and sets this again if it still fails.
+        self.snapshot.telegram_error = None;
 
         if !self.start_announced {
             match self.send(&message::started(&crate::version())).await {
@@ -181,6 +200,7 @@ impl Monitor {
         };
         self.metrics.alert_failures.inc();
         warn!(%error, "message not sent, will try again");
+        self.snapshot.telegram_error = Some(error.to_string());
         match error {
             TelegramError::Refused { .. } => Delivery::Refused,
             TelegramError::Request(_) => Delivery::Unavailable,

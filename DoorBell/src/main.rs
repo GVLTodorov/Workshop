@@ -15,6 +15,7 @@ use doorbell::healthcheck;
 use doorbell::http::{self, Health};
 use doorbell::metrics::Metrics;
 use doorbell::monitor::Monitor;
+use doorbell::status::Status;
 use doorbell::storage::Storage;
 
 fn main() -> ExitCode {
@@ -48,6 +49,7 @@ async fn run() -> Result<(), Box<dyn Error>> {
     let storage = Storage::open(&config.database_path)?;
     let metrics = Arc::new(Metrics::new());
     let health = Arc::new(Health::new(config.poll_interval, config.router.timeout));
+    let status = Arc::new(Status::new(config.poll_interval, config.time_zone.clone()));
     let listener = TcpListener::bind(("0.0.0.0", config.listen_port)).await?;
     info!(
         version = doorbell::version(),
@@ -56,8 +58,15 @@ async fn run() -> Result<(), Box<dyn Error>> {
     );
 
     let shutdown = CancellationToken::new();
-    let monitor = Monitor::new(&config, storage, metrics.clone(), health.clone())?;
-    let mut server = tokio::spawn(http::serve(listener, metrics, health, shutdown.clone()));
+    let monitor = Monitor::new(
+        &config,
+        storage,
+        metrics.clone(),
+        health.clone(),
+        status.clone(),
+    )?;
+    let server = http::serve(listener, metrics, health, status, shutdown.clone());
+    let mut server = tokio::spawn(server);
     let mut polling = tokio::spawn(monitor.run(shutdown.clone()));
 
     // Either task ending early is a failure: exit, so that the container restarts.

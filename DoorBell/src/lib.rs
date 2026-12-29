@@ -6,8 +6,10 @@ pub mod http;
 pub mod message;
 pub mod metrics;
 pub mod monitor;
+pub mod page;
 pub mod router;
 pub mod routeros;
+pub mod status;
 pub mod storage;
 pub mod telegram;
 

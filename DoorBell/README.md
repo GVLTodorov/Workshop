@@ -33,6 +33,14 @@ one-week comparison with WatchYourLAN ([reqs.md, Section 8.5](reqs.md#85-replaci
 
 To make DoorBell treat every device as unknown again, stop it and delete the database file.
 
+## Status page
+
+Open the service's address in a browser. The page shows whether the router and Telegram work, with
+the error if one doesn't, and lists every known device: who is online, when the others were last seen,
+and which ones are new in the last 24 hours. It reloads every 30 seconds.
+
+It can't change anything and has no login, so keep the port on the LAN.
+
 ## Router setup
 
 DoorBell needs RouterOS 6.43 or newer and its own read-only user:
@@ -91,7 +99,8 @@ reads the router, Telegram, and `INTERFACES` values from it. Then:
 docker compose up -d --build
 ```
 
-Metrics are then on <http://localhost:8142/metrics>.
+The status page is then on <http://localhost:8142>, and the metrics are on
+<http://localhost:8142/metrics>. To use another port, set `HOST_PORT` in `.env`.
 
 ## Project structure
 
@@ -105,7 +114,9 @@ src/routeros.rs      RouterOS API client: login and print only
 src/telegram.rs      Telegram client
 src/message.rs       Text of the messages, and escaping of device names
 src/storage.rs       SQLite
-src/http.rs          /healthz and /metrics
+src/http.rs          The HTTP server: status page, /healthz, and /metrics
+src/page.rs          HTML of the status page, styled by page.css
+src/status.rs        What the polling loop tells the status page
 src/metrics.rs       Prometheus metrics
 src/healthcheck.rs   Client side of /healthz, for the container
 tests/               Integration tests, with a fake router and Telegram in tests/support

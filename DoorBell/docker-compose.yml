@@ -8,9 +8,9 @@ services:
       dockerfile: Dockerfile
     container_name: doorbell
     restart: unless-stopped
-    # /metrics and /healthz have no authentication: keep this port on the LAN.
+    # The status page, /metrics, and /healthz have no authentication: keep this port on the LAN.
     ports:
-      - 8142:8080
+      - ${HOST_PORT:-8142}:8080
     environment:
       MIKROTIK_ADDRESS: ${MIKROTIK_ADDRESS:?set it in .env}
       MIKROTIK_USER: ${MIKROTIK_USER:?set it in .env}
