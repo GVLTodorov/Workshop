@@ -1,6 +1,6 @@
 # syntax=docker/dockerfile:1
 
-FROM rust:1.100-slim-trixie AS build
+FROM rust:1.101-slim-trixie AS build
 WORKDIR /src
 
 # Build the dependencies first, with an empty app, so editing source later doesn't invalidate this
