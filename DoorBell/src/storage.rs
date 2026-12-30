@@ -6,7 +6,7 @@ use rusqlite::types::{Assign, FromSql, FromSqlError, FromSqlResult, ValueRef};
 use rusqlite::{Connection, OptionalExtension, ToSql, params};
 use thiserror::Error;
 
-use crate::router::{Devices, Source, UNKNOWN_NAME};
+use crate::router::{Device, Devices, Source, UNKNOWN_NAME};
 
 /// Applied in order. SQLite's `user_version` holds how many have run, so never edit or reorder an
 /// entry after it has been released: add a new one.
@@ -66,11 +66,15 @@ impl Storage {
         Ok(Self { connection })
     }
 
-    /// Saves the devices of a successful poll, all or none, and returns how many are new.
+    /// Saves the devices of a successful poll, all or none, and returns the new ones.
     ///
     /// On the first run every device counts as known, so none are new. That includes the offline
     /// ones, which would otherwise alert one by one as they return. Later runs ignore those.
-    pub fn record_poll(&mut self, devices: &Devices, now: i64) -> Result<u64, StorageError> {
+    pub fn record_poll<'a>(
+        &mut self,
+        devices: &'a Devices,
+        now: i64,
+    ) -> Result<Vec<&'a Device>, StorageError> {
         let transaction = self.connection.transaction()?;
         let first_run = transaction.execute(
             "INSERT INTO state (key, value) VALUES (?1, ?2) ON CONFLICT DO NOTHING",
@@ -82,7 +86,7 @@ impl Storage {
             ("pending", &[][..])
         };
 
-        let mut added = 0;
+        let mut added = Vec::new();
         for device in devices.present.iter().chain(offline) {
             let is_new = transaction.execute(
                 "INSERT INTO devices (mac, name, ip, source, first_seen, last_seen, alert_state)
@@ -97,7 +101,7 @@ impl Storage {
                 ],
             )? == 1;
             if is_new {
-                added += 1;
+                added.push(device);
             } else {
                 // A missing name or address doesn't replace a known one: a device whose lease has
                 // ended can still be in the ARP table, which has no name for it.
@@ -112,7 +116,7 @@ impl Storage {
             }
         }
         transaction.commit()?;
-        Ok(if first_run { 0 } else { added })
+        Ok(if first_run { Vec::new() } else { added })
     }
 
     /// The number of devices for the first-run summary, or `None` if it isn't waiting to be sent.
@@ -241,7 +245,6 @@ fn migrate(connection: &mut Connection) -> Result<(), StorageError> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::router::Device;
 
     fn present(devices: &[Device]) -> Devices {
         Devices {
@@ -272,7 +275,7 @@ mod tests {
             storage
                 .record_poll(&present(std::slice::from_ref(&old)), 1)
                 .unwrap(),
-            0
+            Vec::<&Device>::new()
         );
         assert_eq!(storage.pending_summary().unwrap(), Some(1));
         assert_eq!(storage.pending_alerts().unwrap(), []);
@@ -284,7 +287,7 @@ mod tests {
             storage
                 .record_poll(&present(&[old, new.clone()]), 2)
                 .unwrap(),
-            1
+            [&new]
         );
 
         let mut storage = Storage::open(&path).unwrap();
@@ -301,7 +304,7 @@ mod tests {
         storage.mark_sent(&alerts).unwrap();
 
         let mut storage = Storage::open(&path).unwrap();
-        assert_eq!(storage.record_poll(&present(&[new]), 3).unwrap(), 0);
+        assert!(storage.record_poll(&present(&[new]), 3).unwrap().is_empty());
         assert_eq!(storage.pending_alert_count().unwrap(), 0);
         assert_eq!(storage.device_count().unwrap(), 2);
 

@@ -134,10 +134,17 @@ impl Monitor {
         let new = self.storage.record_poll(&devices, now)?;
 
         debug!(count = devices.present.len(), "poll succeeded");
-        if new > 0 {
-            info!(count = new, "new devices found");
+        for device in new {
+            // Fields given as text are logged quoted and escaped, so a device's name can't add lines
+            // to the log.
+            info!(
+                name = device.name.as_str(),
+                ip = device.ip.as_deref().unwrap_or("unknown"),
+                mac = device.mac.as_str(),
+                "new device found"
+            );
+            self.metrics.new_devices.inc();
         }
-        self.metrics.new_devices.inc_by(new);
         self.metrics.router_up.set(1);
         self.metrics.last_success.set(now);
         self.record_present(&devices.present);
