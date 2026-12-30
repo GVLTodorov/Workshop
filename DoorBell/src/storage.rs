@@ -48,6 +48,7 @@ pub struct KnownDevice {
     pub mac: String,
     pub name: String,
     pub ip: Option<String>,
+    pub class_id: Option<String>,
     /// UTC, in seconds since the Unix epoch, like `last_seen`.
     pub first_seen: i64,
     pub last_seen: i64,
@@ -192,7 +193,8 @@ impl Storage {
     /// The most recently seen first.
     pub fn devices(&self) -> Result<Vec<KnownDevice>, StorageError> {
         let mut statement = self.connection.prepare(
-            "SELECT mac, name, ip, first_seen, last_seen, alert_state = 'baseline' FROM devices
+            "SELECT mac, name, ip, first_seen, last_seen, alert_state = 'baseline', class_id
+             FROM devices
              ORDER BY last_seen DESC, name COLLATE NOCASE, mac",
         )?;
         let devices = statement.query_map([], |row| {
@@ -203,6 +205,7 @@ impl Storage {
                 first_seen: row.get(3)?,
                 last_seen: row.get(4)?,
                 baseline: row.get(5)?,
+                class_id: row.get(6)?,
             })
         })?;
         Ok(devices.collect::<Result<_, _>>()?)
@@ -385,6 +388,7 @@ mod tests {
         );
         let alert = &storage.pending_alerts().unwrap()[0];
         assert_eq!(alert.class_id.as_deref(), Some("android-dhcp-14"));
+        assert_eq!(storage.devices().unwrap()[0].class_id, alert.class_id);
     }
 
     #[test]

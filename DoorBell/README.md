@@ -39,7 +39,7 @@ To make DoorBell treat every device as unknown again, stop it and delete the dat
 ## Status page
 
 Open the service's address in a browser. The page shows whether the router and Telegram work, with
-the error if one doesn't, and lists every known device: who is online, when the others were last seen,
+the error if one doesn't, and lists every known device: its probable type, who is online, when the others were last seen,
 and which ones are new in the last 24 hours. It reloads every 30 seconds.
 
 It can't change anything and has no login, so keep the port on the LAN.

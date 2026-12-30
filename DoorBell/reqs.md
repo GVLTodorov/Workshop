@@ -91,7 +91,7 @@ name: such a lease does not make a device present.
 
 ### 3.5 Device type
 
-A guess at whether a new device is a phone, tablet, TV, PC, or camera, from two clues:
+A guess at whether a device is a phone, tablet, TV, PC, or camera, from two clues:
 
 - **Name:** a known word or model, such as `LGwebOSTV` or `ThinkPad`.
 - **DHCP class** (`class-id` of the lease): `android-dhcp-*` suggests a phone, and `MSFT *` a PC.
@@ -161,8 +161,9 @@ Presence history is not stored here. Prometheus keeps it, through the metrics be
   - the most serious current problem, with its error: checking has stopped, the last check failed, or
     Telegram messages are delayed
   - how many devices are online and known, and how many alerts are waiting
-  - every known device, ordered by IP address, with its name, MAC address, last seen, and first seen.
-    It marks randomised MAC addresses, and devices that alerted in the last 24 hours.
+  - every known device, ordered by IP address, with its name, type (see
+    [Section 3.5](#35-device-type)), MAC address, last seen, and first seen. It marks randomised MAC
+    addresses, and devices that alerted in the last 24 hours.
 
   After a failed poll it keeps showing the last known devices and says so. Device names are untrusted
   here too (see [Section 4.3](#43-delivery)).

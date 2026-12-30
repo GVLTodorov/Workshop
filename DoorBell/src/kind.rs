@@ -126,12 +126,16 @@ fn is_phone(words: &[&str]) -> bool {
     })
 }
 
-/// TP-Link Tapo cameras use only their model as the name, such as `C210`, `C320WS`, or `TC70`.
+/// TP-Link Tapo cameras use only their model as the name, such as `C210`, `C320WS`, or `TC70`. In a
+/// longer name, such as "Tapo C210", the brand has to be there too.
 fn is_tapo_camera(words: &[&str]) -> bool {
-    let [model] = words else { return false };
-    let (digits, rest) = if let Some(rest) = model.strip_prefix("tc") {
+    (words.len() == 1 || words.contains(&"tapo")) && words.iter().any(|word| is_tapo_model(word))
+}
+
+fn is_tapo_model(word: &str) -> bool {
+    let (digits, rest) = if let Some(rest) = word.strip_prefix("tc") {
         (2..=3, rest)
-    } else if let Some(rest) = model.strip_prefix('c') {
+    } else if let Some(rest) = word.strip_prefix('c') {
         (3..=3, rest)
     } else {
         return false;
@@ -214,6 +218,11 @@ mod tests {
             // These claim to be Windows.
             ("C230", WINDOWS, "probably a camera (from its name)"),
             ("IPC", WINDOWS, "probably a camera (from its name)"),
+            (
+                "TP-Link Tapo C230",
+                WINDOWS,
+                "probably a camera (from its name)",
+            ),
             ("C320WS", None, "probably a camera (from its name)"),
             ("TC70", None, "probably a camera (from its name)"),
         ] {
@@ -234,6 +243,8 @@ mod tests {
             ("Xiaomi-Router", None),
             ("Galaxy-Watch", ANDROID),
             ("c4", None),
+            ("Room C210", None),
+            ("Tapo-P110", None),
             ("unknown", Some("\u{1}1\u{FFFD}/3bP")),
             // The clues disagree.
             ("iPhone", WINDOWS),

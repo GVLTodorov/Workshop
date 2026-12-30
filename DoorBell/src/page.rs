@@ -2,6 +2,7 @@
 
 use std::net::IpAddr;
 
+use crate::kind;
 use crate::message::{code, escape, is_randomised, time};
 use crate::metrics::Metrics;
 use crate::status::{Snapshot, Status};
@@ -146,9 +147,10 @@ fn devices(snapshot: &Snapshot, status: &Status, now: i64) -> String {
         )
     });
 
-    let mut html = "<table>\n<thead><tr><th>Name</th><th>Status</th><th>IP address</th>\
+    let mut html =
+        "<table>\n<thead><tr><th>Name</th><th>Type</th><th>Status</th><th>IP address</th>\
                     <th>MAC address</th><th>First seen</th></tr></thead>\n<tbody>\n"
-        .to_owned();
+            .to_owned();
     for device in devices {
         html.push_str(&row(device, is_online(device), status, now));
     }
@@ -166,6 +168,14 @@ fn row(device: &KnownDevice, is_online: bool, status: &Status, now: i64) -> Stri
             "<span class=\"tag help\" title=\"{RANDOMISED_HELP}\">randomised MAC</span>"
         ));
     }
+    let kind = match kind::guess(&device.name, device.class_id.as_deref()) {
+        Some(guess) => format!(
+            "<td class=\"type\" title=\"{guess}\">{} <span>{}</span></td>",
+            guess.kind.icon(),
+            guess.kind
+        ),
+        None => "<td class=\"type unknown\" title=\"unknown\">–</td>".to_owned(),
+    };
     let state = if is_online {
         "<span class=\"online\">Online</span>".to_owned()
     } else {
@@ -176,7 +186,7 @@ fn row(device: &KnownDevice, is_online: bool, status: &Status, now: i64) -> Stri
         )
     };
     format!(
-        "<tr><td>{}{tags}</td><td class=\"state when\">{state}</td><td class=\"address\">{}</td>\
+        "<tr><td>{}{tags}</td>{kind}<td class=\"state when\">{state}</td><td class=\"address\">{}</td>\
          <td class=\"address\">{}</td><td class=\"first when\">{}</td></tr>\n",
         code(&device.name),
         device.ip.as_deref().map_or("–".to_owned(), code),
@@ -213,6 +223,7 @@ mod tests {
             mac: mac.to_owned(),
             name: name.to_owned(),
             ip: Some("10.0.0.5".to_owned()),
+            class_id: None,
             first_seen: NOW - 3 * DAY,
             last_seen: NOW - 2 * 3600,
             baseline: true,
@@ -320,6 +331,16 @@ mod tests {
         assert!(tags(false, 60));
         assert!(!tags(false, DAY));
         assert!(!tags(true, 60));
+    }
+
+    #[test]
+    fn the_type_is_shown_if_there_is_a_clue() {
+        let status = Status::new(Duration::from_secs(60), TimeZone::UTC);
+        let mut device = device("00:00:00:00:00:01", "x1");
+        assert!(row(&device, true, &status, NOW).contains("title=\"unknown\">–</td>"));
+        device.class_id = Some("MSFT 5.0".to_owned());
+        let html = row(&device, true, &status, NOW);
+        assert!(html.contains("title=\"probably a PC (Windows)\">💻 <span>PC</span></td>"));
     }
 
     #[test]
