@@ -46,7 +46,9 @@ fn laptop() -> Row {
 }
 
 fn phone() -> Row {
-    lease("00:00:00:00:00:03", "phone", "10.0.0.3")
+    let mut phone = lease("00:00:00:00:00:03", "phone", "10.0.0.3");
+    phone.push(("class-id", "android-dhcp-14"));
+    phone
 }
 
 /// A router, a chat, and a database that outlive any one run of the service.
@@ -230,6 +232,7 @@ async fn a_new_device_alerts_exactly_once() {
     until(|| home.alerts().len() == 1).await;
     assert!(home.alerts()[0].contains("<code>phone</code>"));
     assert!(home.alerts()[0].contains("<code>00:00:00:00:00:03</code>"));
+    assert!(home.alerts()[0].contains("probably a phone (Android)"));
 
     // It leaves, and comes back with another name and address.
     home.set_leases(vec![tv(), laptop()]);

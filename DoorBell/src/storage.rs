@@ -10,7 +10,10 @@ use crate::router::{Device, Devices, Source, UNKNOWN_NAME};
 
 /// Applied in order. SQLite's `user_version` holds how many have run, so never edit or reorder an
 /// entry after it has been released: add a new one.
-const MIGRATIONS: &[&str] = &[include_str!("../migrations/001_initial.sql")];
+const MIGRATIONS: &[&str] = &[
+    include_str!("../migrations/001_initial.sql"),
+    include_str!("../migrations/002_class_id.sql"),
+];
 
 /// The key in the `state` table that exists once the first run has saved its devices.
 const FIRST_RUN: &str = "first_run";
@@ -34,6 +37,7 @@ pub struct Alert {
     pub name: String,
     pub ip: Option<String>,
     pub source: Source,
+    pub class_id: Option<String>,
     /// UTC, in seconds since the Unix epoch.
     pub first_seen: i64,
 }
@@ -89,29 +93,39 @@ impl Storage {
         let mut added = Vec::new();
         for device in devices.present.iter().chain(offline) {
             let is_new = transaction.execute(
-                "INSERT INTO devices (mac, name, ip, source, first_seen, last_seen, alert_state)
-                 VALUES (?1, ?2, ?3, ?4, ?5, ?5, ?6) ON CONFLICT DO NOTHING",
+                "INSERT INTO devices
+                     (mac, name, ip, source, first_seen, last_seen, alert_state, class_id)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?5, ?6, ?7) ON CONFLICT DO NOTHING",
                 params![
                     device.mac,
                     device.name,
                     device.ip,
                     device.source,
                     now,
-                    alert_state
+                    alert_state,
+                    device.class_id
                 ],
             )? == 1;
             if is_new {
                 added.push(device);
             } else {
-                // A missing name or address doesn't replace a known one: a device whose lease has
-                // ended can still be in the ARP table, which has no name for it.
+                // A missing value doesn't replace a known one: a device whose lease has ended can
+                // still be in the ARP table, which has no name for it.
                 transaction.execute(
                     "UPDATE devices
                      SET name = CASE ?2 WHEN ?5 THEN name ELSE ?2 END,
                          ip = coalesce(?3, ip),
-                         last_seen = ?4
+                         last_seen = ?4,
+                         class_id = coalesce(?6, class_id)
                      WHERE mac = ?1",
-                    params![device.mac, device.name, device.ip, now, UNKNOWN_NAME],
+                    params![
+                        device.mac,
+                        device.name,
+                        device.ip,
+                        now,
+                        UNKNOWN_NAME,
+                        device.class_id
+                    ],
                 )?;
             }
         }
@@ -147,7 +161,7 @@ impl Storage {
     /// Oldest first.
     pub fn pending_alerts(&self) -> Result<Vec<Alert>, StorageError> {
         let mut statement = self.connection.prepare(
-            "SELECT mac, name, ip, source, first_seen FROM devices
+            "SELECT mac, name, ip, source, first_seen, class_id FROM devices
              WHERE alert_state = 'pending' ORDER BY first_seen, mac",
         )?;
         let alerts = statement.query_map([], |row| {
@@ -157,6 +171,7 @@ impl Storage {
                 ip: row.get(2)?,
                 source: row.get(3)?,
                 first_seen: row.get(4)?,
+                class_id: row.get(5)?,
             })
         })?;
         Ok(alerts.collect::<Result<_, _>>()?)
@@ -259,6 +274,7 @@ mod tests {
             name: name.to_owned(),
             ip: ip.map(str::to_owned),
             source: Source::Dhcp,
+            class_id: None,
         }
     }
 
@@ -298,6 +314,7 @@ mod tests {
             name: new.name.clone(),
             ip: new.ip.clone(),
             source: Source::Dhcp,
+            class_id: None,
             first_seen: 2,
         };
         assert_eq!(alerts, [expected]);
@@ -336,6 +353,38 @@ mod tests {
             let alert = &storage.pending_alerts().unwrap()[0];
             assert_eq!((alert.name.as_str(), alert.ip.as_deref()), (name, Some(ip)));
         }
+    }
+
+    #[test]
+    fn a_database_from_the_first_version_is_upgraded() {
+        let folder = tempfile::tempdir().unwrap();
+        let path = folder.path().join("doorbell.db");
+        let connection = Connection::open(&path).unwrap();
+        connection.execute_batch(MIGRATIONS[0]).unwrap();
+        connection
+            .execute_batch(
+                "PRAGMA user_version = 1;
+                 INSERT INTO state VALUES ('first_run', 'summary_sent');
+                 INSERT INTO devices
+                 VALUES ('AA:BB:CC:DD:EE:01', 'phone', NULL, 'dhcp', 1, 1, 'pending');",
+            )
+            .unwrap();
+        drop(connection);
+
+        let mut storage = Storage::open(&path).unwrap();
+        assert_eq!(storage.pending_alerts().unwrap()[0].class_id, None);
+
+        // The class is filled in when the device is seen again.
+        let mut phone = device("AA:BB:CC:DD:EE:01", "phone", None);
+        phone.class_id = Some("android-dhcp-14".to_owned());
+        assert!(
+            storage
+                .record_poll(&present(&[phone]), 2)
+                .unwrap()
+                .is_empty()
+        );
+        let alert = &storage.pending_alerts().unwrap()[0];
+        assert_eq!(alert.class_id.as_deref(), Some("android-dhcp-14"));
     }
 
     #[test]

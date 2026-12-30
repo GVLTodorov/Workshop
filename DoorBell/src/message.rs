@@ -3,6 +3,7 @@
 use jiff::Timestamp;
 use jiff::tz::TimeZone;
 
+use crate::kind::{self, Guess};
 use crate::router::{Source, UNKNOWN_NAME};
 use crate::storage::Alert;
 
@@ -25,8 +26,12 @@ pub fn summary(devices: i64) -> String {
 
 pub fn new_device(alert: &Alert, time_zone: &TimeZone) -> String {
     let mut text = format!(
-        "🔔 <b>New device</b>\nName: {}\nIP: {}\nMAC: {}\nSource: {}\nFirst seen: {}",
+        "🔔 <b>New device</b>\nName: {}\nType: {}\nIP: {}\nMAC: {}\nSource: {}\nFirst seen: {}",
         name(alert),
+        guess(alert).map_or("unknown".to_owned(), |guess| format!(
+            "{} {guess}",
+            guess.kind.icon()
+        )),
         ip(alert),
         code(&alert.mac),
         source(alert),
@@ -45,7 +50,7 @@ pub fn new_devices(alerts: &[Alert], time_zone: &TimeZone) -> String {
     let mut text = format!("🔔 <b>{} new devices</b>", alerts.len());
     for alert in alerts {
         text.push_str(&format!(
-            "\n\n{}{}\n{} · {}\n{} · {}",
+            "\n\n{}{}\n{} · {}\n{}{} · {}",
             name(alert),
             if is_randomised(&alert.mac) {
                 " ⚠️ randomised MAC"
@@ -54,11 +59,21 @@ pub fn new_devices(alerts: &[Alert], time_zone: &TimeZone) -> String {
             },
             ip(alert),
             code(&alert.mac),
+            // Shorter than in a message of its own, so that the largest message still fits.
+            guess(alert).map_or(String::new(), |guess| format!(
+                "{} {}? · ",
+                guess.kind.icon(),
+                guess.kind
+            )),
             source(alert),
             time(alert.first_seen, time_zone),
         ));
     }
     text
+}
+
+fn guess(alert: &Alert) -> Option<Guess> {
+    kind::guess(&alert.name, alert.class_id.as_deref())
 }
 
 fn name(alert: &Alert) -> String {
@@ -154,6 +169,7 @@ mod tests {
             name: name.to_owned(),
             ip: Some("10.0.0.5".to_owned()),
             source: Source::Dhcp,
+            class_id: None,
             first_seen: 1_798_482_009,
         }
     }
@@ -165,11 +181,30 @@ mod tests {
             new_device(&alert("phone", "00:11:22:33:44:55"), &sofia),
             "🔔 <b>New device</b>\n\
              Name: <code>phone</code>\n\
+             Type: 📱 probably a phone (from its name)\n\
              IP: <code>10.0.0.5</code>\n\
              MAC: <code>00:11:22:33:44:55</code>\n\
              Source: DHCP lease\n\
              First seen: 2026-12-28 20:20 EET"
         );
+    }
+
+    #[test]
+    fn the_type_is_shown_if_there_is_a_clue() {
+        let mut device = alert("x1", "00:11:22:33:44:55");
+        let text = new_device(&device, &TimeZone::UTC);
+        assert!(text.contains("\nType: unknown\n"), "{text}");
+        let text = new_devices(std::slice::from_ref(&device), &TimeZone::UTC);
+        assert!(text.contains("\nDHCP lease · "), "{text}");
+
+        device.class_id = Some("MSFT 5.0".to_owned());
+        let text = new_device(&device, &TimeZone::UTC);
+        assert!(
+            text.contains("\nType: 💻 probably a PC (Windows)\n"),
+            "{text}"
+        );
+        let text = new_devices(&[device], &TimeZone::UTC);
+        assert!(text.contains("\n💻 PC? · DHCP lease · "), "{text}");
     }
 
     #[test]
@@ -210,7 +245,7 @@ mod tests {
 
     #[test]
     fn the_largest_message_fits() {
-        let mut longest = alert(&"😀".repeat(100), "D6:11:22:33:44:55");
+        let mut longest = alert(&("😀".repeat(100) + " camera"), "D6:11:22:33:44:55");
         longest.ip = Some("2001:0db8:0000:0000:0000:0000:0000:0001".to_owned());
         let text = new_devices(&vec![longest; MAX_DEVICES], &TimeZone::UTC);
         let shown = ["<b>", "</b>", "<code>", "</code>"]

@@ -13,6 +13,7 @@ use tracing::{debug, info, warn};
 
 use crate::config::Config;
 use crate::http::Health;
+use crate::kind;
 use crate::message;
 use crate::metrics::Metrics;
 use crate::router::{Device, Router};
@@ -135,12 +136,15 @@ impl Monitor {
 
         debug!(count = devices.present.len(), "poll succeeded");
         for device in new {
+            let kind = kind::guess(&device.name, device.class_id.as_deref())
+                .map_or("unknown".to_owned(), |guess| guess.to_string());
             // Fields given as text are logged quoted and escaped, so a device's name can't add lines
             // to the log.
             info!(
                 name = device.name.as_str(),
                 ip = device.ip.as_deref().unwrap_or("unknown"),
                 mac = device.mac.as_str(),
+                r#type = kind,
                 "new device found"
             );
             self.metrics.new_devices.inc();

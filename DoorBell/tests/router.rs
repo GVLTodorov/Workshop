@@ -15,6 +15,7 @@ fn leases() -> Vec<Row> {
         ("address", "10.0.0.1"),
         ("server", "lan"),
         ("host-name", "phone"),
+        ("class-id", "android-dhcp-14"),
     ]]
 }
 
@@ -43,12 +44,14 @@ fn expected_devices() -> [Device; 2] {
             name: "phone".to_owned(),
             ip: Some("10.0.0.1".to_owned()),
             source: Source::Dhcp,
+            class_id: Some("android-dhcp-14".to_owned()),
         },
         Device {
             mac: "AA:BB:CC:DD:EE:02".to_owned(),
             name: "printer".to_owned(),
             ip: Some("10.0.0.2".to_owned()),
             source: Source::Arp,
+            class_id: None,
         },
     ]
 }

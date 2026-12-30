@@ -25,8 +25,11 @@ one-week comparison with WatchYourLAN ([reqs.md, Section 8.5](reqs.md#85-replaci
 - **First run:** every connected device counts as known, and so does every device that has a DHCP
   lease but is offline. You get one summary message. Look through the router's lease list before
   this, because DoorBell won't tell you about anything that is already in it.
-- **New device:** one message with its name, IP address, MAC address, source, and time first seen.
-  It never alerts again, even if it leaves and returns or changes its name or address.
+- **New device:** one message with its name, type, IP address, MAC address, source, and time first
+  seen. It never alerts again, even if it leaves and returns or changes its name or address. The log
+  gets a line with the same details.
+- **Type:** a guess at whether it is a phone, tablet, TV, PC, or camera, from its name and what it
+  tells the DHCP server. Without a clear clue it is `unknown`.
 - **More than 5 waiting at once:** combined messages, with up to 20 devices in each.
 - **Telegram unreachable:** the alert stays in the database and is retried on every poll, also after
   a restart.
@@ -110,6 +113,7 @@ src/main.rs          Startup, shutdown, and the healthcheck command
 src/config.rs        Environment variables
 src/monitor.rs       Polling loop, and when to send what
 src/router.rs        Which devices are present: DHCP leases merged with ARP entries
+src/kind.rs          What a device probably is: phone, tablet, TV, PC, or camera
 src/routeros.rs      RouterOS API client: login and print only
 src/telegram.rs      Telegram client
 src/message.rs       Text of the messages, and escaping of device names

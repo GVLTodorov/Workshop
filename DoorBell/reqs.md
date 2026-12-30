@@ -89,6 +89,17 @@ name: such a lease does not make a device present.
   stored data stays unchanged, and the next poll runs at the normal interval.
 - The service keeps running while the router is unreachable, and also starts without it.
 
+### 3.5 Device type
+
+A guess at whether a new device is a phone, tablet, TV, PC, or camera, from two clues:
+
+- **Name:** a known word or model, such as `LGwebOSTV` or `ThinkPad`.
+- **DHCP class** (`class-id` of the lease): `android-dhcp-*` suggests a phone, and `MSFT *` a PC.
+
+The name wins, because some cameras report the Windows class. The type is `unknown` when there is no
+clue, or when one says phone and the other PC. Both clues come from the device, so the type is never
+more than a hint. The network is not scanned to find out more.
+
 ## 4. Alerts
 
 ### 4.1 First run
@@ -106,7 +117,8 @@ lease alone means nothing: only present devices (see [Section 3.2](#32-sources))
 
 - A MAC address that is not in the database triggers one alert, then counts as known. It does not
   alert again when it reconnects or changes IP address or name.
-- The message contains the name, IP address, MAC address, source, and time first seen.
+- The message contains the name, type (see [Section 3.5](#35-device-type)), IP address, MAC address,
+  source, and time first seen. The name, type, IP address, and MAC address are also logged.
 - If the MAC address is **randomised** (the locally administered bit is set), the message says so,
   because it may be a known phone using a new address.
 - When one poll finds more than 5 new devices, they are sent as a single combined message.
@@ -139,6 +151,7 @@ One SQLite file in `/data`, with versioned migrations applied at startup.
 | `source` | Source that first reported it |
 | `first_seen`, `last_seen` | UTC |
 | `alert_state` | `baseline`, `pending`, or `sent` |
+| `class_id` | Latest DHCP class, if any |
 
 Presence history is not stored here. Prometheus keeps it, through the metrics below.
 

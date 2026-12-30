@@ -22,6 +22,7 @@ const LEASE_FIELDS: &[&str] = &[
     "server",
     "comment",
     "host-name",
+    "class-id",
 ];
 
 const ARP_PATH: &str = "/ip/arp";
@@ -50,6 +51,8 @@ pub struct Device {
     pub name: String,
     pub ip: Option<String>,
     pub source: Source,
+    /// What the device calls its DHCP client. As untrusted as the name.
+    pub class_id: Option<String>,
 }
 
 /// Both lists are ordered by MAC address and have no device in common.
@@ -100,6 +103,7 @@ impl Router {
                     value(entry, &["comment"]),
                     value(entry, &["address"]),
                     Source::Arp,
+                    None,
                 );
             }
         }
@@ -140,6 +144,7 @@ impl Router {
                     value(lease, &["comment", "host-name"]),
                     value(lease, &["active-address", "address"]),
                     Source::Dhcp,
+                    value(lease, &["class-id"]),
                 );
             }
         }
@@ -153,6 +158,7 @@ fn add(
     name: Option<&str>,
     ip: Option<&str>,
     source: Source,
+    class_id: Option<&str>,
 ) {
     let Some(mac) = mac else { return };
     let Some(mac) = normalise_mac(mac) else {
@@ -168,6 +174,7 @@ fn add(
                 name: name.unwrap_or(UNKNOWN_NAME).to_owned(),
                 ip: ip.map(str::to_owned),
                 source,
+                class_id: class_id.map(str::to_owned),
             });
         }
         Entry::Occupied(mut entry) => {
@@ -277,12 +284,14 @@ mod tests {
                     name: "from arp".to_owned(),
                     ip: Some("10.0.0.1".to_owned()),
                     source: Source::Dhcp,
+                    class_id: None,
                 },
                 Device {
                     mac: "AA:BB:CC:DD:EE:02".to_owned(),
                     name: "unknown".to_owned(),
                     ip: Some("10.0.0.2".to_owned()),
                     source: Source::Arp,
+                    class_id: None,
                 },
             ]
         );
@@ -320,6 +329,7 @@ mod tests {
                 name: expected.to_owned(),
                 ip: Some("10.0.0.5".to_owned()),
                 source: Source::Arp,
+                class_id: None,
             };
             assert_eq!(devices.present, [expected]);
             assert_eq!(devices.offline, []);

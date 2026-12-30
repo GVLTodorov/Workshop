@@ -3,6 +3,7 @@
 pub mod config;
 pub mod healthcheck;
 pub mod http;
+pub mod kind;
 pub mod message;
 pub mod metrics;
 pub mod monitor;
